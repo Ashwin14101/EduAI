@@ -266,7 +266,7 @@ async def compile_pdf_to_acts(
             "acts_count": len(acts),
             "acts": acts,
             "ready_for_board": True,
-            "board_fetch_endpoint": f"/api/v1/materials/{pack['pack_id']}/acts",
+            "board_fetch_endpoint": f"/api/v1/knowledge/materials/{pack['pack_id']}/acts",
         }
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"PDF compilation failed: {str(exc)}") from exc

@@ -2,7 +2,7 @@
  * useBoardStepController: Manage progressive Act → Beat rendering on whiteboard.
  *
  * Flow:
- * 1. Load acts from `/api/v1/materials/{packId}/acts`
+ * 1. Load acts from `/api/v1/knowledge/materials/{packId}/acts`
  * 2. For each act, iterate beats sequentially
  * 3. Send board ops via WebSocket (write, latex, arrow, etc.)
  * 4. Play AI narration audio (TTS or pre-rendered)
@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { getApiBaseUrl } from "@/lib/api";
 
 export interface BoardOp {
   op: "write" | "latex" | "arrow" | "clear_board" | "highlight";
@@ -53,6 +54,8 @@ export interface UseBoardStepControllerProps {
   onBeatStarted?: (beat: Beat, actNum: number, beatNum: number) => void;
   onBeatCompleted?: (beat: Beat, actNum: number, beatNum: number) => void;
   onError?: (error: string) => void;
+  /** Acts already in memory (e.g. from a PDF upload). When given, no fetch is made. */
+  initialActs?: Act[];
 }
 
 export function useBoardStepController({
@@ -61,6 +64,7 @@ export function useBoardStepController({
   onBeatStarted,
   onBeatCompleted,
   onError,
+  initialActs,
 }: UseBoardStepControllerProps) {
   const [acts, setActs] = useState<Act[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -71,13 +75,20 @@ export function useBoardStepController({
   const pauseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const narratorRef = useRef<HTMLAudioElement | null>(null);
 
-  // Load acts from backend
+  // Load acts from backend, unless they were already supplied (e.g. from an upload).
   useEffect(() => {
+    if (initialActs && initialActs.length > 0) {
+      setActs(initialActs);
+      setCurrentActNum(0);
+      setCurrentBeatNum(0);
+      setIsLoading(false);
+      return;
+    }
     const fetchActs = async () => {
       try {
         setIsLoading(true);
         const response = await fetch(
-          `/api/v1/materials/${packId}/acts`,
+          `${getApiBaseUrl()}/api/v1/knowledge/materials/${packId}/acts`,
           { credentials: "include" }
         );
         if (!response.ok) {
@@ -98,7 +109,7 @@ export function useBoardStepController({
     if (packId) {
       fetchActs();
     }
-  }, [packId, onError]);
+  }, [packId, onError, initialActs]);
 
   // Auto-advance beats when not paused
   useEffect(() => {

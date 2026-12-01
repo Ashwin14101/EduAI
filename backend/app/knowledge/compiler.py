@@ -61,6 +61,10 @@ def extract_pdf_pages_to_acts(content: bytes) -> list[dict[str, Any]]:
 
         # Split into sentences for step-by-step beats
         sentences = re.split(r"(?<=[.!?])\s+", safe_text)
+        # The page heading is also the first line of text, so the first sentence often starts
+        # with it ("Overfitting Overfitting happens..."). Drop that repeat once.
+        if sentences and heading and sentences[0].lower().startswith(heading.lower() + " "):
+            sentences[0] = sentences[0][len(heading):].strip()
         beats: list[dict[str, Any]] = []
 
         # Beat 1: Title/Heading

@@ -13,7 +13,7 @@ import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElemen
 import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBoardBuilder";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
-import { useBoardStepController } from "@/hooks/useBoardStepController";
+import { useBoardStepController, type Act } from "@/hooks/useBoardStepController";
 import { ThreeHumanHost } from "@/components/interview/LiveAvatarCall";
 
 // LocalPoint is internal to excalidraw, use tuple type instead
@@ -95,6 +95,8 @@ interface LiveTeacherBoardProps {
   personaName?: string;
   personaVoice?: string;
   activePackId?: string;
+  /** Acts already compiled from an upload; the step controller uses these instead of fetching. */
+  initialActs?: Act[];
   pinnedLatex?: string;
   externalMermaid?: { id: number; diagram: string } | null;
   height?: string;
@@ -116,6 +118,7 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   personaName,
   personaVoice,
   activePackId,
+  initialActs,
   pinnedLatex,
   externalMermaid,
   height = "100%",
@@ -158,6 +161,7 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   const boardStepController = useBoardStepController({
     packId: activePackId || sessionId || "default-pack",
     sessionId: sessionId || "default-session",
+    initialActs,
     onBeatStarted: (beat) => {
       console.log(`📋 Beat started: ${beat.beat_number} - ${beat.narration.substring(0, 50)}`);
     },
@@ -450,8 +454,9 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
     wsRef.current.onopen = () => {
       console.log("Lecture session WebSocket connected");
       setConnected(true);
-      // Automatically start course if not already planned
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
+      // Start the default course only when no uploaded material is attached.
+      // With a material, the step controller shows its PDF acts instead.
+      if (wsRef.current?.readyState === WebSocket.OPEN && !activePackId) {
         wsRef.current.send(
           JSON.stringify({
             action: "start_course",
@@ -775,7 +780,8 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
       )}
 
       {/* Start Live Session Quick Trigger Pill on Chalkboard */}
-      {!lectureState.active && connected && !showStartModal && (
+      {/* Hidden for uploaded material: the step board is already running there. */}
+      {!lectureState.active && connected && !showStartModal && !activePackId && (
         <div
           style={{
             position: "absolute",

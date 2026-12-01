@@ -1,20 +1,19 @@
 /**
- * BoardStepRenderer: Progressive rendering of Acts → Beats on interactive whiteboard.
+ * BoardStepRenderer: shows a PDF-compiled lesson as a whiteboard.
  *
- * Features:
- * - Render each beat's board operations (write, latex, arrows) with KaTeX math support
- * - Display AI narration and "Click to Continue" affordance
- * - Track progress (Act N of M, Beat X of Y)
- * - Support pause/resume
+ * Each beat is placed on a white 1600x900 board by the layout module (no overlaps).
+ * Earlier steps stay on the board, the current step's elements appear in order, and the
+ * AI narration is shown as a caption beneath. The student advances with "Next step" (or
+ * the space bar, handled by the parent). Styling is inline because this project does not
+ * load Tailwind.
  */
 
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ChevronRight, Pause, Play } from "lucide-react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
-import { Beat, BoardOp } from "@/hooks/useBoardStepController";
+import React, { useEffect, useRef, useState } from "react";
+import { Beat } from "@/hooks/useBoardStepController";
+import { BoardState, emptyBoard, placeBeat } from "@/lib/whiteboardLayout";
+import { WhiteboardCanvas } from "@/components/board/WhiteboardCanvas";
 
 export interface BoardStepRendererProps {
   beat: Beat | null;
@@ -26,6 +25,35 @@ export interface BoardStepRendererProps {
   onPauseToggle: (paused: boolean) => void;
 }
 
+const REVEAL_INTERVAL_MS = 900;
+
+const panel: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  height: "100%",
+  minHeight: "480px",
+  // Leave room for the board's floating status pills (Live / Epoch) at the top.
+  marginTop: "56px",
+  background: "#0b0c10",
+  color: "#f8fafc",
+  borderRadius: "16px",
+  border: "1px solid #1e293b",
+  overflow: "hidden",
+  fontFamily: "var(--font-sans, system-ui, sans-serif)",
+};
+
+const button: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "6px",
+  padding: "7px 14px",
+  borderRadius: "8px",
+  border: "none",
+  cursor: "pointer",
+  fontSize: "13px",
+  fontWeight: 600,
+};
+
 export function BoardStepRenderer({
   beat,
   isLoading,
@@ -35,139 +63,129 @@ export function BoardStepRenderer({
   onAdvance,
   onPauseToggle,
 }: BoardStepRendererProps) {
-  const [visibleOpsCount, setVisibleOpsCount] = useState<number>(0);
+  const [board, setBoard] = useState<BoardState>(emptyBoard);
+  const [revealed, setRevealed] = useState<number>(0);
+  const placedKeyRef = useRef<string | null>(null);
 
-  // Reset visible ops when beat changes
+  // Place each beat exactly once. The key ignores object identity, so re-renders are safe.
   useEffect(() => {
-    setVisibleOpsCount(1);
-    const timer = setInterval(() => {
-      setVisibleOpsCount((prev) => {
-        if (beat && beat.ops && prev < beat.ops.length) {
-          return prev + 1;
+    if (!beat) return;
+    const key = `${currentProgress}|${beat.title ?? ""}|${beat.narration}`;
+    if (placedKeyRef.current === key) return;
+    placedKeyRef.current = key;
+    setBoard((prev) =>
+      placeBeat(prev, { beat_number: beat.beat_number, title: beat.title, ops: beat.ops ?? [] })
+    );
+  }, [beat, currentProgress]);
+
+  // Reveal the current step's elements in order.
+  useEffect(() => {
+    const total = board.currentBeatCount;
+    setRevealed(total > 0 ? 1 : 0);
+    if (total <= 1) return;
+    const timer = window.setInterval(() => {
+      setRevealed((prev) => {
+        if (prev >= total) {
+          window.clearInterval(timer);
+          return prev;
         }
-        clearInterval(timer);
-        return prev;
+        return prev + 1;
       });
-    }, 800);
-    return () => clearInterval(timer);
-  }, [beat]);
+    }, REVEAL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [board]);
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full min-h-[500px] bg-[#0b0c10] text-white p-8 rounded-2xl">
-        <div className="animate-spin h-10 w-10 border-4 border-[#00d4b8] border-t-transparent rounded-full mb-4" />
-        <p className="text-[#00d4b8] font-medium text-lg">Compiling PDF into Whiteboard Steps...</p>
+      <div style={{ ...panel, alignItems: "center", justifyContent: "center", padding: "32px" }}>
+        <p style={{ color: "#00d4b8", fontWeight: 600, fontSize: "16px" }}>Compiling PDF into whiteboard steps…</p>
       </div>
     );
   }
 
-  if (!beat) {
+  if (!beat && board.pages.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full min-h-[500px] bg-[#0b0c10] text-slate-300 p-8 rounded-2xl">
-        <p className="text-xl font-semibold mb-2">Whiteboard Ready</p>
-        <p className="text-sm text-slate-400">Start a lesson or upload PDF materials to generate step-by-step whiteboard notes.</p>
+      <div style={{ ...panel, alignItems: "center", justifyContent: "center", padding: "32px", color: "#cbd5e1" }}>
+        <p style={{ fontSize: "20px", fontWeight: 600, marginBottom: "8px" }}>Whiteboard ready</p>
+        <p style={{ fontSize: "14px", color: "#94a3b8" }}>Upload a PDF to generate step-by-step whiteboard notes.</p>
       </div>
     );
   }
 
-  const currentOps = beat.ops ? beat.ops.slice(0, visibleOpsCount) : [];
+  const page = board.pages.length ? board.pages[board.pages.length - 1] : null;
 
   return (
-    <div className="flex flex-col h-full bg-[#0b0c10] text-white rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
-      {/* Top Progress Bar & Controls */}
-      <div className="flex items-center justify-between px-6 py-4 bg-[#12141c] border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 rounded-full bg-[#00d4b8] animate-pulse" />
-          <div>
-            <span className="text-xs font-semibold text-[#00d4b8] tracking-wider uppercase">{currentProgress}</span>
-            <h2 className="text-base font-bold text-white">{beat.title || "Interactive Concept Step"}</h2>
+    <div style={panel}>
+      {/* Header: progress, title and controls */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          padding: "14px 20px",
+          background: "#12141c",
+          borderBottom: "1px solid #1e293b",
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: "11px", fontWeight: 700, color: "#00d4b8", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+            {currentProgress}
+          </div>
+          <div style={{ fontSize: "16px", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {beat ? beat.title || "Concept step" : "Lesson complete"}
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => onPauseToggle(!isPaused)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1f2230] hover:bg-[#2a2e42] text-xs font-medium text-slate-300 transition"
-          >
-            {isPaused ? <Play size={14} className="text-[#00d4b8]" /> : <Pause size={14} className="text-amber-400" />}
-            {isPaused ? "Resume" : "Pause"}
+        <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
+          <button type="button" onClick={() => onPauseToggle(!isPaused)} style={{ ...button, background: "#1f2230", color: "#e2e8f0" }}>
+            {isPaused ? "▶ Resume" : "❚❚ Pause"}
           </button>
-          <button
-            onClick={onAdvance}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#00d4b8] hover:bg-[#00bda4] text-xs font-bold text-[#0b0c10] transition shadow-lg shadow-[#00d4b8]/20"
-          >
-            Next Step <ChevronRight size={14} />
+          <button type="button" onClick={onAdvance} style={{ ...button, background: "#00d4b8", color: "#0b0c10" }}>
+            Next step →
           </button>
         </div>
       </div>
 
-      {/* Main Whiteboard Canvas Area */}
-      <div className="relative flex-1 p-8 bg-[#0f111a] flex flex-col justify-between overflow-y-auto">
-        {/* Narration Box */}
-        {beat.narration && (
-          <div className="bg-[#161924]/90 border border-slate-700/60 rounded-xl p-4 mb-6 backdrop-blur shadow-md">
-            <p className="text-xs font-semibold text-[#00d4b8] uppercase tracking-wider mb-1">AI Teacher Narration</p>
-            <p className="text-sm text-slate-200 leading-relaxed font-sans">{beat.narration}</p>
+      {/* Board */}
+      <div style={{ flex: 1, padding: "16px 20px 8px", display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <WhiteboardCanvas
+          page={page}
+          currentBeatStart={board.currentBeatStart}
+          currentBeatCount={board.currentBeatCount}
+          revealed={revealed}
+        />
+      </div>
+
+      {/* Narration caption: what the teacher is saying for this step */}
+      {beat?.narration && (
+        <div style={{ padding: "10px 20px 14px" }}>
+          <div style={{ background: "#161924", border: "1px solid #334155", borderRadius: "12px", padding: "12px 16px" }}>
+            <div style={{ fontSize: "11px", fontWeight: 700, color: "#00d4b8", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "4px" }}>
+              AI teacher
+            </div>
+            <p style={{ fontSize: "15px", lineHeight: 1.6, color: "#e2e8f0", margin: 0 }}>{beat.narration}</p>
           </div>
-        )}
-
-        {/* Dynamic Board Operations (Writing, LaTeX, Equations, Steps) */}
-        <div className="space-y-4 my-auto min-h-[280px] flex flex-col justify-center">
-          {currentOps.map((op, idx) => {
-            if (op.op === "write" && op.text) {
-              return (
-                <div
-                  key={op.id || idx}
-                  className="p-4 rounded-xl bg-[#161924] border border-slate-800 animate-fadeIn text-slate-200 text-lg font-medium shadow"
-                  style={{ color: op.color || "#e2e8f0" }}
-                >
-                  {op.text}
-                </div>
-              );
-            }
-            if (op.op === "latex" && op.latex) {
-              let htmlContent = op.latex;
-              try {
-                htmlContent = katex.renderToString(op.latex, {
-                  displayMode: true,
-                  throwOnError: false,
-                });
-              } catch (e) {
-                htmlContent = `<span class="text-red-400">[LaTeX Error: ${op.latex}]</span>`;
-              }
-              return (
-                <div
-                  key={op.id || idx}
-                  className="p-6 rounded-2xl bg-[#141722] border border-[#00d4b8]/30 shadow-xl animate-fadeIn text-center overflow-x-auto"
-                >
-                  <div
-                    className="text-2xl text-[#00d4b8] my-2"
-                    dangerouslySetInnerHTML={{ __html: htmlContent }}
-                  />
-                </div>
-              );
-            }
-            if (op.op === "arrow") {
-              return (
-                <div key={op.id || idx} className="flex items-center justify-center py-2 text-[#00d4b8]">
-                  <div className="h-0.5 w-16 bg-[#00d4b8] relative">
-                    <div className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 border-t-2 border-r-2 border-[#00d4b8] rotate-45" />
-                  </div>
-                </div>
-              );
-            }
-            return null;
-          })}
         </div>
+      )}
 
-        {/* Footer Status */}
-        <div className="flex items-center justify-between text-xs text-slate-400 mt-6 pt-4 border-t border-slate-800/80">
-          <span>Showing {currentOps.length} of {beat.ops?.length || 0} board elements</span>
-          {userWaitingForClick && (
-            <span className="text-[#00d4b8] font-semibold animate-pulse">
-              Click &quot;Next Step&quot; or press space to continue
-            </span>
-          )}
-        </div>
+      {/* Footer: element progress and the next-step hint */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "8px",
+          padding: "8px 20px",
+          borderTop: "1px solid #1e293b",
+          fontSize: "12px",
+          color: "#94a3b8",
+        }}
+      >
+        <span>
+          Page {board.pages.length} · step {board.currentBeatCount ? Math.min(revealed, board.currentBeatCount) : 0} of{" "}
+          {board.currentBeatCount}
+        </span>
+        {userWaitingForClick && <span style={{ color: "#00d4b8", fontWeight: 600 }}>Click “Next step” or press space to continue</span>}
       </div>
     </div>
   );

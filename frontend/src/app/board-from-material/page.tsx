@@ -3,9 +3,16 @@
 import React, { useState } from "react";
 import { Upload, AlertCircle, Loader } from "lucide-react";
 import { LiveTeacherBoard } from "@/components/board/LiveTeacherBoard";
+import { getApiBaseUrl } from "@/lib/api";
+import type { LineAnnotation } from "@/lib/api";
+import { PdfAct, pdfActsToLines, toControllerActs } from "@/lib/pdfActsToLines";
+import type { Act } from "@/hooks/useBoardStepController";
 
 export default function BoardFromMaterialPage() {
   const [packId, setPackId] = useState<string>("");
+  const [lines, setLines] = useState<LineAnnotation[]>([]);
+  const [acts, setActs] = useState<Act[]>([]);
+  const [pageCount, setPageCount] = useState<number>(0);
   const [fileName, setFileName] = useState<string>("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -23,7 +30,7 @@ export default function BoardFromMaterialPage() {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch("/api/v1/materials/compile-pdf", {
+      const response = await fetch(`${getApiBaseUrl()}/api/v1/knowledge/materials/compile-pdf`, {
         method: "POST",
         body: formData,
       });
@@ -33,9 +40,12 @@ export default function BoardFromMaterialPage() {
         throw new Error(error.detail || "Failed to upload PDF");
       }
 
-      const result = await response.json();
+      const result = (await response.json()) as { pack_id: string; file: string; acts: PdfAct[] };
       setPackId(result.pack_id);
       setFileName(result.file);
+      setLines(pdfActsToLines(result.acts ?? []));
+      setActs(toControllerActs(result.acts ?? [], result.file) as unknown as Act[]);
+      setPageCount(result.acts?.length ?? 0);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -48,14 +58,18 @@ export default function BoardFromMaterialPage() {
       <LiveTeacherBoard
         sessionId={`board-${packId}`}
         lesson={{
+          lessonId: packId,
           title: fileName,
           concept: "Uploaded Material",
+          subtitle: `${pageCount} page${pageCount === 1 ? "" : "s"}`,
           overview: `Learning from: ${fileName}`,
+          lines,
         }}
         personaSlug="tutor"
         personaName="AI Tutor"
         personaVoice="default"
         activePackId={packId}
+        initialActs={acts}
         pinnedLatex=""
         externalMermaid={null}
       />

@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from app.concepts.latex_validator import validate_latex_expression
+from backend.app.concepts.latex_validator import validate_latex_math as validate_latex_expression
 
 
 def extract_section_type(text: str) -> str:
