@@ -3,10 +3,12 @@
 from fastapi import APIRouter
 
 from backend.app.api.board import router as board_router
+from backend.app.api.chat import router as chat_router
 from backend.app.api.interviews import router as interviews_router
 from backend.app.api.knowledge import router as knowledge_router
 from backend.app.api.materials_studio import router as materials_studio_router
 from backend.app.api.memory import router as memory_router
+from backend.app.api.mentor import router as mentor_router
 from backend.app.api.ocr import router as ocr_router
 from backend.app.api.personalization import router as personalization_router
 from backend.app.api.personas import router as personas_router
@@ -28,6 +30,8 @@ router.include_router(
 )
 router.include_router(personas_router, prefix="/personas", tags=["Educator Personas"])
 router.include_router(interviews_router, prefix="/interviews", tags=["Interview Studio & Hiring Personas"])
+router.include_router(mentor_router, prefix="/mentor", tags=["Personal Mentor"])
+router.include_router(chat_router, prefix="/chat", tags=["Ask Your Materials"])
 router.include_router(ocr_router, prefix="/ocr", tags=["OCR Extraction"])
 router.include_router(revision_router, prefix="/revision", tags=["Revision Pack"])
 router.include_router(sandbox_router, prefix="/sandbox", tags=["Sandboxes & BKT"])

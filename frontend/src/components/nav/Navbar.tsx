@@ -6,11 +6,18 @@ import { usePathname } from "next/navigation";
 import { Menu, Settings, X } from "lucide-react";
 import { fetchHealth } from "@/lib/api";
 
+// Order follows the learning loop: practise, plan, track progress, reflect, then reference
+// material, and finally data controls and the About page.
 const NAV_ITEMS = [
   { href: "/", label: "Learn" },
+  { href: "/planner", label: "Planner" },
+  { href: "/goals", label: "Goals" },
+  { href: "/reflection", label: "Reflection" },
   { href: "/materials", label: "Notes" },
-  { href: "/interviews", label: "Interviews" },
+  { href: "/doubts", label: "Doubts" },
   { href: "/roadmaps", label: "Roadmaps" },
+  { href: "/interviews", label: "Interviews" },
+  { href: "/my-data", label: "My Data" },
   { href: "/about", label: "How It Works" },
 ];
 

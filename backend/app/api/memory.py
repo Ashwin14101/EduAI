@@ -12,6 +12,20 @@ router = APIRouter()
 _STATE_STORE: dict[str, StudentKnowledgeState] = {}
 
 
+def get_student_state(student_id: str) -> StudentKnowledgeState:
+    """Return the in-memory mastery state for a student, creating it if needed."""
+    state = _STATE_STORE.get(student_id)
+    if state is None:
+        state = StudentKnowledgeState(student_id=student_id)
+        _STATE_STORE[student_id] = state
+    return state
+
+
+def forget_student_state(student_id: str) -> None:
+    """Delete a student's in-memory mastery state (used by 'delete my data')."""
+    _STATE_STORE.pop(student_id, None)
+
+
 @router.get("/warmup")
 async def get_warmup_recap(student_id: str = Query("student-default", description="The student's unique identifier")):
     """Run the 60-second forgetting-curve warmup and return the mastery recap."""

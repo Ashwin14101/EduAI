@@ -23,14 +23,17 @@ interface BoardStroke {
     id: string;
     points?: Array<{ x: number; y: number; pressure: number; t: number }>;
     latex?: string;
+    text?: string;
     x?: number;
     y?: number;
     width?: number;
     height?: number;
+    x2?: number;
+    y2?: number;
     shape_type?: "svg";
     svg?: string;
     color: string;
-    layer: string;
+    layer?: string;
     line_number?: number;
   };
   voice_text?: string;

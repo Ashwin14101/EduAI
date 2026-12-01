@@ -19,6 +19,7 @@ from backend.app.core.database import (
     check_redis_connection,
     engine,
 )
+from backend.app.mentor.models import MENTOR_TABLES
 
 
 class HealthResponse(BaseModel):
@@ -38,6 +39,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await conn.run_sync(Base.metadata.create_all)
     except (SQLAlchemyError, OSError):
         # Allow API server to start in degraded mode if Postgres is offline
+        pass
+    try:
+        # Mentor tables avoid pgvector, so create them even if other tables cannot be created.
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda sync_conn: Base.metadata.create_all(sync_conn, tables=MENTOR_TABLES)
+            )
+    except (SQLAlchemyError, OSError):
         pass
     yield
     await engine.dispose()
