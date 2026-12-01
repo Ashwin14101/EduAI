@@ -10,15 +10,15 @@ export const BOARD = {
   W: 1600,
   H: 900,
   MARGIN: 56,
-  GAP: 22,
+  GAP: 16,
   CONTENT_W: 1488, // W - 2 * MARGIN
 } as const;
 
-const TITLE_SIZE = 44;
-const TEXT_SIZE = 30;
-const LATEX_SIZE = 34;
+const TITLE_SIZE = 40;
+const TEXT_SIZE = 27;
+const LATEX_SIZE = 32;
 const ARROW_H = 34;
-const LINE_HEIGHT = 1.32;
+const LINE_HEIGHT = 1.22;
 const CHAR_WIDTH_RATIO = 0.56; // average glyph width for a sans-serif face, relative to font size
 const FONT_SCALES = [1, 0.85, 0.72, 0.6] as const;
 const INK = "#0f172a";
@@ -29,6 +29,8 @@ export interface BeatOpInput {
   id: string;
   text?: string;
   latex?: string;
+  /** Optional ink colour for a text line (e.g. green for a verified step, red for a mismatch). */
+  color?: string;
 }
 
 export interface BeatInput {
@@ -134,7 +136,7 @@ function draftBeat(beat: BeatInput, startY: number, scale: number): Draft {
       }
       const size = Math.round(TEXT_SIZE * scale);
       const lines = wrapText(op.text, size, BOARD.CONTENT_W);
-      elements.push({ kind: "text", id: op.id || nextId("text"), x: BOARD.MARGIN, y, lines, size, color: INK, bold: false });
+      elements.push({ kind: "text", id: op.id || nextId("text"), x: BOARD.MARGIN, y, lines, size, color: op.color ?? INK, bold: false });
       y += textHeight(lines.length, size) + BOARD.GAP;
     } else if (op.op === "latex" && op.latex) {
       const size = Math.round(LATEX_SIZE * scale);

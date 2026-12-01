@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/reflection", label: "Reflection" },
   { href: "/materials", label: "Notes" },
   { href: "/doubts", label: "Doubts" },
+  { href: "/explain", label: "Explain" },
   { href: "/roadmaps", label: "Roadmaps" },
   { href: "/interviews", label: "Interviews" },
   { href: "/my-data", label: "My Data" },

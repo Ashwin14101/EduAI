@@ -78,7 +78,7 @@ function renderElement(el: PlacedElement, visible: boolean): React.ReactNode {
           <div
             // eslint-disable-next-line react/no-danger
             dangerouslySetInnerHTML={{ __html: html || `<span style="color:#b91c1c">${escapeHtml(el.latex)}</span>` }}
-            style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: INK, fontSize: el.h / 3.2 }}
+            style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: INK, fontSize: el.h / 2.1 }}
           />
         </foreignObject>
       </g>

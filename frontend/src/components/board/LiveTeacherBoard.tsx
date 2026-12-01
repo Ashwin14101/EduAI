@@ -14,7 +14,7 @@ import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBoardBuilder";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { useBoardStepController, type Act } from "@/hooks/useBoardStepController";
-import { ThreeHumanHost } from "@/components/interview/LiveAvatarCall";
+import { TutorCharacter3D as ThreeHumanHost } from "@/components/avatar/TutorCharacter3D";
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];

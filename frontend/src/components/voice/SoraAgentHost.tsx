@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Volume2, Square, Sparkles, Radio, UserCheck } from "lucide-react";
 import { LipsyncEn } from "@/lib/talkinghead/lipsync-en.mjs";
 import { synthesizeSpeechApi } from "@/lib/api";
-import { ThreeHumanHost } from "@/components/interview/LiveAvatarCall";
+import { TutorCharacter3D as ThreeHumanHost } from "@/components/avatar/TutorCharacter3D";
 
 export interface SoraAgentHostProps {
   name: string;
