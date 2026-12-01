@@ -1,0 +1,33 @@
+meta {
+  name: Record BKT Attempt
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/sandbox/bandit/attempt
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "student_id": "{{studentId}}",
+    "template_id": "linear_equation_1",
+    "success": true,
+    "hours_since_last": 12.0
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.bkt_mastery: isNumber
+}
+
+docs {
+  Updates Thompson Bandit arm selection and 4-parameter BKT mastery with exponential forgetting decay.
+}

@@ -1,0 +1,40 @@
+Metadata-Version: 2.4
+Name: edudata-core
+Version: 3.0.0
+Summary: EduAI — Persona Educator Core Backend (v3.0 Final)
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.111.0
+Requires-Dist: httpx>=0.27.0
+Requires-Dist: uvicorn[standard]>=0.31.0
+Requires-Dist: pydantic>=2.7.0
+Requires-Dist: pydantic-settings>=2.2.0
+Requires-Dist: langgraph>=0.1.0
+Requires-Dist: langchain-core>=0.1.0
+Requires-Dist: langchain-community>=0.1.0
+Requires-Dist: asyncpg>=0.29.0
+Requires-Dist: SQLAlchemy[asyncio]>=2.0.30
+Requires-Dist: pgvector>=0.2.2
+Requires-Dist: redis>=5.0.1
+Requires-Dist: huggingface-hub>=0.23.0
+Requires-Dist: latex2sympy2-extended>=1.0.0
+Requires-Dist: sympy>=1.13
+Requires-Dist: google-generativeai>=0.8.0
+Requires-Dist: faster-whisper>=1.0.0
+Requires-Dist: edge-tts>=4.0.0
+Requires-Dist: livekit>=0.7.0
+Requires-Dist: langfuse>=3.3.3
+Requires-Dist: slowapi>=0.1.9
+Requires-Dist: pytest>=8.2.0
+Requires-Dist: pytest-asyncio>=0.24.0
+Requires-Dist: hypothesis>=6.123.0
+Requires-Dist: pytest-rerunfailures>=13.0.0
+Requires-Dist: ruff>=0.5.0
+Requires-Dist: mypy>=1.10.0
+Requires-Dist: python-dotenv>=1.0.1
+Requires-Dist: jinja2>=3.1.0
+Requires-Dist: tenacity>=8.2.0
+Requires-Dist: pydantic-settings[dotenv]>=2.2.0
+Provides-Extra: dev
+Requires-Dist: types-requests; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"
+Requires-Dist: pytest-mock; extra == "dev"

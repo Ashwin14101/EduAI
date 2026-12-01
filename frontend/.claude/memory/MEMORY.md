@@ -1,0 +1,21 @@
+## Session Edits
+- **Tested** `rtk tsc --noEmit 2>&1` →  (2026-12-01 00:56)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -30` →  (2026-12-01 00:56)
+- **Tested** `npx tsc --noEmit 2>&1 | head -30` →  (2026-12-01 00:51)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -30` →  (2026-12-01 00:50)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 00:35)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/LEARNING_LOG.md` at 2026-12-01 00:34
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/LEARNING_LOG.md` at 2026-12-01 00:33
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/PROJECT_STATUS.md` at 2026-12-01 00:33
+- **Tested** `rtk tsc --noEmit 2>&1` →  (2026-12-01 00:32)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -20` →  (2026-12-01 00:32)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-01 00:07)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-01 00:06)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-01 00:05)
+- **Tested** `npx tsc --noEmit 2>&1 | head -30` →  (2026-11-30 23:57)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:57
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:56
+- **Tested** `npx tsc --noEmit 2>&1 | head -30` →  (2026-11-30 23:56)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:55
+- **Tested** `npx tsc --noEmit 2>&1 | head -50` →  (2026-11-30 23:55)
+- **Tested** `npx tsc --noEmit 2>&1 | head -50` →  (2026-11-30 23:54)

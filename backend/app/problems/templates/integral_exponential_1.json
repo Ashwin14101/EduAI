@@ -1,0 +1,10 @@
+{
+  "id": "integral_exponential_1",
+  "name": "Exponential Substitution Integral",
+  "description": "Integrate scaled exponential function",
+  "template": "Evaluate: ∫ 4e^{2x} dx",
+  "context": {"base_expr": "4*exp(2*x)", "answer_latex": "2e^{2x} + C"},
+  "difficulty": "medium",
+  "tags": ["calculus", "integral"],
+  "subject": "math"
+}

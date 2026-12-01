@@ -1,0 +1,19 @@
+meta {
+  name: List Skill Roadmaps
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/knowledge/roadmaps
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Returns all curated and custom subject skill DAGs with topological order.
+}

@@ -1,0 +1,13 @@
+{
+  "subject": "system_design",
+  "skills": [
+    { "id": 501, "name": "DNS, TCP/IP, HTTP & TLS Handshake", "prerequisites_json": [] },
+    { "id": 502, "name": "Load Balancing, Reverse Proxies & CDN", "prerequisites_json": [501] },
+    { "id": 503, "name": "Relational Indexing, ACID & Sharding", "prerequisites_json": [501] },
+    { "id": 504, "name": "Distributed Caching (Redis, Eviction, Stampedes)", "prerequisites_json": [502, 503] },
+    { "id": 505, "name": "Rate Limiting & Token Bucket Concurrency", "prerequisites_json": [504] },
+    { "id": 506, "name": "Message Queues, Kafka & Event-Driven Systems", "prerequisites_json": [503, 504] },
+    { "id": 507, "name": "Consistent Hashing & Distributed Consensus", "prerequisites_json": [503, 506] },
+    { "id": 508, "name": "Observability, SLOs & Graceful Degradation", "prerequisites_json": [505, 506] }
+  ]
+}

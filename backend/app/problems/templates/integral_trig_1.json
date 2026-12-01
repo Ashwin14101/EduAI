@@ -1,0 +1,10 @@
+{
+  "id": "integral_trig_1",
+  "name": "Trigonometric Integral",
+  "description": "Integrate cosine with chain scaling",
+  "template": "Evaluate: ∫ 2cos(2x) dx",
+  "context": {"base_expr": "2\\cos(2x)", "answer_latex": "\\sin(2x) + C"},
+  "difficulty": "medium",
+  "tags": ["calculus", "integral"],
+  "subject": "math"
+}

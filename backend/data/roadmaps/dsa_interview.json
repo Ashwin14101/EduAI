@@ -1,0 +1,13 @@
+{
+  "subject": "dsa_interview",
+  "skills": [
+    { "id": 601, "name": "Big-O Complexity, Arrays & HashMaps", "prerequisites_json": [] },
+    { "id": 602, "name": "Two Pointers & Sliding Window", "prerequisites_json": [601] },
+    { "id": 603, "name": "Stacks, Monotonic Queues & Linked Lists", "prerequisites_json": [601] },
+    { "id": 604, "name": "Binary Search & Search on Answer Space", "prerequisites_json": [602] },
+    { "id": 605, "name": "Trees, Tries, BFS & DFS Traversals", "prerequisites_json": [603] },
+    { "id": 606, "name": "Heaps, Priority Queues & Top-K Patterns", "prerequisites_json": [604, 605] },
+    { "id": 607, "name": "Graph Algorithms (Topological Sort, Dijkstra, Union-Find)", "prerequisites_json": [605, 606] },
+    { "id": 608, "name": "Dynamic Programming & Memoization State Machines", "prerequisites_json": [602, 607] }
+  ]
+}

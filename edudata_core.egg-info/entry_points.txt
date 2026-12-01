@@ -1,0 +1,2 @@
+[console_scripts]
+edudata = backend.app.main:app

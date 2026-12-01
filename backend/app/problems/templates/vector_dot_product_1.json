@@ -1,0 +1,10 @@
+{
+  "id": "vector_dot_product_1",
+  "name": "Vector Dot Product",
+  "description": "Compute scalar dot product of 3D vectors",
+  "template": "Compute a · b for a = 2î + 3ĵ + k̂ and b = 4î − ĵ + 2k̂",
+  "context": {"answer_latex": "7"},
+  "difficulty": "easy",
+  "tags": ["vector", "vectors"],
+  "subject": "math"
+}

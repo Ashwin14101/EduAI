@@ -1,0 +1,21 @@
+## Session Edits
+- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -50` →  (2026-12-01 00:56)
+- **Tested** `rtk ruff check . 2>&1` →  (2026-12-01 00:55)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:55)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:53)
+- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -20` →  (2026-12-01 00:50)
+- **Tested** `rtk ruff check . 2>&1` →  (2026-12-01 00:49)
+- **Edited** `app/api/voice.py` at 2026-12-01 00:49
+- **Tested** `rtk ruff check . 2>&1 | head -20` →  (2026-12-01 00:49)
+- **Edited** `app/knowledge/compiler.py` at 2026-12-01 00:49
+- **Edited** `app/knowledge/compiler.py` at 2026-12-01 00:48
+- **Tested** `rtk ruff check . 2>&1 | head -20` →  (2026-12-01 00:48)
+- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -40` →  (2026-12-01 00:48)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:48)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v --tb=short --no-` →  (2026-12-01 00:35)
+- **Tested** `rtk pytest tests/ -v --tb=short --no-header -p no:cacheprovider 2>&1 | tail -30` →  (2026-12-01 00:32)
+- **Tested** `rtk ruff check app/api/revision.py tests/test_revision.py 2>&1` →  (2026-12-01 00:31)
+- **Edited** `tests/test_revision.py` at 2026-12-01 00:31
+- **Tested** `rtk pytest tests/test_revision.py -v --tb=short --no-header -p no:cacheprovider 2>&1` →  (2026-12-01 00:31)
+- **Edited** `tests/test_revision.py` at 2026-12-01 00:30
+- **Edited** `tests/test_revision.py` at 2026-12-01 00:28

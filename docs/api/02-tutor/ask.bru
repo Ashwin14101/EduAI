@@ -1,0 +1,34 @@
+meta {
+  name: Ask Tutor
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tutor/ask
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "question": "Explain chain rule in differentiation line by line with a 3D or chalkboard intuition",
+    "persona_slug": "{{personaSlug}}",
+    "learning_style": "visual",
+    "include_generated_image": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.answer_title: isString
+  res.body.line_by_line: isArray
+}
+
+docs {
+  Ask any concept question. Returns structured explanation, line-by-line board steps, KaTeX formula, Mermaid diagram, and optional 3D SceneSpec.
+}

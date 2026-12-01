@@ -1,0 +1,10 @@
+{
+  "id": "matrix_determinant_2x2_1",
+  "name": "2×2 Matrix Determinant",
+  "description": "Compute ad - bc determinant",
+  "template": "Find det(A) for A = [[3, 2], [1, 4]]",
+  "context": {"answer_latex": "10"},
+  "difficulty": "easy",
+  "tags": ["algebra", "matrices"],
+  "subject": "math"
+}

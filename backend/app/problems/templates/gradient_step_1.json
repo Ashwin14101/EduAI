@@ -1,0 +1,10 @@
+{
+  "id": "gradient_step_1",
+  "name": "Gradient Descent Update Step",
+  "description": "Apply 1 step of theta = theta - eta * grad for J(theta) = 0.5 * theta^2",
+  "template": "Given θ₀ = {{theta0}}, learning rate η = {{eta}}, and ∇J(θ₀) = {{grad}}, compute θ₁",
+  "context": {"theta0": 4, "eta": 0.25, "grad": 4, "answer_latex": "3"},
+  "difficulty": "hard",
+  "tags": ["optimization", "gradient_descent"],
+  "subject": "math"
+}

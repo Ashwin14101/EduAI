@@ -1,0 +1,56 @@
+### EduAI Persona Educator — Quick IDE HTTP Reference (REST Client / Documentation)
+@baseUrl = http://127.0.0.1:8000
+@studentId = student-101
+
+### 1. Health Check (Backend + PostgreSQL + Redis)
+GET {{baseUrl}}/health
+
+### 2. Ask Tutor (Chalkboard / 3D / Visual)
+POST {{baseUrl}}/api/v1/tutor/ask
+Content-Type: application/json
+
+{
+  "question": "Explain integration by substitution step by step",
+  "persona_slug": "intuition_storyteller",
+  "learning_style": "visual"
+}
+
+### 3. Symbolic Math Step Verifier (equivalence | derivative | integral | vector)
+POST {{baseUrl}}/api/v1/sandbox/verify-math
+Content-Type: application/json
+
+{
+  "student_latex": "x^3 + C",
+  "expected_latex": "3x^2",
+  "mode": "integral",
+  "var": "x",
+  "hint_level": 1
+}
+
+### 4. Jailed Python Subprocess Runner
+POST {{baseUrl}}/api/v1/sandbox/run-python
+Content-Type: application/json
+
+{
+  "code": "import math\nprint(round(math.sqrt(144), 2))"
+}
+
+### 5. Generate FSRS Flashcards
+POST {{baseUrl}}/api/v1/materials-studio/flashcards/generate
+Content-Type: application/json
+
+{
+  "topic": "Chain Rule",
+  "count": 4
+}
+
+### 6. Record BKT + Forgetting Attempt
+POST {{baseUrl}}/api/v1/sandbox/bandit/attempt
+Content-Type: application/json
+
+{
+  "student_id": "{{studentId}}",
+  "template_id": "linear_equation_1",
+  "success": true,
+  "hours_since_last": 6.0
+}

@@ -1,0 +1,151 @@
+{
+  "communities": {
+    "0": [
+      "architecture_1_core_design_philosophy",
+      "architecture_2_end_to_end_architecture_data_flow",
+      "architecture_3_1_symbolic_verifier_backend_app_verifier",
+      "architecture_3_2_learner_memory_knowledge_tracing_backend_app_memory",
+      "architecture_3_3_langgraph_mentor_loop_socratic_supervisor_backend_app_mentor",
+      "architecture_3_4_frontend_board_explainer_notebook_ocr_frontend_backend_app_voice_vision",
+      "architecture_3_5_oral_viva_twin_problems_integrity_weeks_11_13",
+      "architecture_3_subsystem_deep_dive_external_integrations",
+      "architecture_4_core_postgresql_schema_blueprint",
+      "architecture_5_security_privacy_anti_overengineering_invariants",
+      "architecture_edupersona_maths_mentor_system_architecture_architecture_md"
+    ],
+    "1": [
+      "docs_implementation_plan_1_system_architecture_existing_project_integration",
+      "docs_implementation_plan_2_learning_by_doing_16_week_roadmap",
+      "docs_implementation_plan_3_cut_order_safety_valve_if_behind_schedule",
+      "docs_implementation_plan_4_orchestrator_agent_execution_model_see_agents_md",
+      "docs_implementation_plan_edupersona_maths_mentor_implementation_learning_plan",
+      "docs_implementation_plan_phase_a_core_verified_mentor_mvp_weeks_1_8",
+      "docs_implementation_plan_phase_b_multimodal_input_viva_integrity_hardening_pilot_weeks_9_16",
+      "docs_implementation_plan_target_repository_layout_users_kothaashwin_documents_class_project_eduai"
+    ],
+    "2": [
+      "architecture",
+      "claude",
+      "docs_implementation_plan",
+      "docs_research_dossier",
+      "learning_log",
+      "project_status"
+    ],
+    "3": [
+      "project_status_1_repository_setup_inventory",
+      "project_status_2_architecture_decision_records_adrs",
+      "project_status_3_16_week_milestone_tracker",
+      "project_status_4_evaluation_metrics_target_vs_measured",
+      "project_status_5_next_micro_step",
+      "project_status_edupersona_maths_mentor_project_status_project_status_md"
+    ],
+    "4": [
+      "docs_research_01_symbolic_verifier_and_benchmarks",
+      "docs_research_01_symbolic_verifier_and_benchmarks_1_key_findings",
+      "docs_research_01_symbolic_verifier_and_benchmarks_2_verified_resource_table",
+      "docs_research_01_symbolic_verifier_and_benchmarks_3_architecture_decisions_unresolved_gaps",
+      "docs_research_01_symbolic_verifier_and_benchmarks_research_analysis_01_symbolic_math_verification_parsers_step_error_benchmarks"
+    ],
+    "5": [
+      "docs_research_03_math_ui_ocr_voice_and_avatar",
+      "docs_research_03_math_ui_ocr_voice_and_avatar_1_key_findings",
+      "docs_research_03_math_ui_ocr_voice_and_avatar_2_verified_resource_table",
+      "docs_research_03_math_ui_ocr_voice_and_avatar_3_decisions_open_gaps_to_benchmark",
+      "docs_research_03_math_ui_ocr_voice_and_avatar_research_analysis_03_math_ui_handwritten_ocr_hinglish_voice_ai_avatar"
+    ],
+    "6": [
+      "docs_research_dossier_1_symbolic_math_verification_parsers_step_error_benchmarks",
+      "docs_research_dossier_2_open_source_ai_tutors_knowledge_tracing_learner_memory",
+      "docs_research_dossier_3_math_ui_handwritten_ocr_hinglish_voice_ai_avatar",
+      "docs_research_dossier_4_pedagogy_orchestration_oral_viva_regulatory_compliance",
+      "docs_research_dossier_edupersona_maths_mentor_deep_research_existing_projects_dossier"
+    ],
+    "7": [
+      "claude_1_interactive_learning_by_doing_protocol_mandatory_every_turn",
+      "claude_2_engineering_token_verification_rules",
+      "claude_3_architecture_compliance_invariants",
+      "claude_edupersona_maths_mentor_claude_code_contract_claude_md"
+    ],
+    "8": [
+      "learning_log_edupersona_maths_mentor_learning_log",
+      "learning_log_entry_template_copy_for_each_verified_concept",
+      "learning_log_status"
+    ]
+  },
+  "cohesion": {
+    "0": 0.18181818181818182,
+    "1": 0.25,
+    "2": 0.6,
+    "3": 0.3333333333333333,
+    "4": 0.4,
+    "5": 0.4,
+    "6": 0.4,
+    "7": 0.5,
+    "8": 0.6666666666666666
+  },
+  "gods": [
+    {
+      "id": "architecture_3_subsystem_deep_dive_external_integrations",
+      "label": "3. Subsystem Deep Dive & External Integrations",
+      "degree": 6
+    },
+    {
+      "id": "architecture_edupersona_maths_mentor_system_architecture_architecture_md",
+      "label": "EduPersona Maths Mentor — System Architecture (`ARCHITECTURE.md`)",
+      "degree": 6
+    },
+    {
+      "id": "project_status_edupersona_maths_mentor_project_status_project_status_md",
+      "label": "EduPersona Maths Mentor — Project Status (`PROJECT_STATUS.md`)",
+      "degree": 6
+    },
+    {
+      "id": "docs_implementation_plan_edupersona_maths_mentor_implementation_learning_plan",
+      "label": "EduPersona Maths Mentor — Implementation & Learning Plan",
+      "degree": 5
+    },
+    {
+      "id": "docs_research_dossier_edupersona_maths_mentor_deep_research_existing_projects_dossier",
+      "label": "EduPersona Maths Mentor — Deep Research & Existing Projects Dossier",
+      "degree": 5
+    },
+    {
+      "id": "docs_research_01_symbolic_verifier_and_benchmarks_research_analysis_01_symbolic_math_verification_parsers_step_error_benchmarks",
+      "label": "Research Analysis 01 — Symbolic Math Verification, Parsers & Step-Error Benchmarks",
+      "degree": 4
+    },
+    {
+      "id": "docs_research_03_math_ui_ocr_voice_and_avatar_research_analysis_03_math_ui_handwritten_ocr_hinglish_voice_ai_avatar",
+      "label": "Research Analysis 03 — Math UI, Handwritten OCR, Hinglish Voice & AI Avatar",
+      "degree": 4
+    },
+    {
+      "id": "claude_edupersona_maths_mentor_claude_code_contract_claude_md",
+      "label": "EduPersona Maths Mentor — Claude Code Contract (`CLAUDE.md`)",
+      "degree": 4
+    },
+    {
+      "id": "docs_implementation_plan_2_learning_by_doing_16_week_roadmap",
+      "label": "2. Learning-by-Doing 16-Week Roadmap",
+      "degree": 3
+    },
+    {
+      "id": "learning_log_edupersona_maths_mentor_learning_log",
+      "label": "EduPersona Maths Mentor — Learning Log",
+      "degree": 3
+    }
+  ],
+  "surprises": [],
+  "questions": [
+    {
+      "type": "bridge_node",
+      "question": "Why does `EduPersona Maths Mentor — System Architecture (`ARCHITECTURE.md`)` connect `Community 0` to `Community 2`?",
+      "why": "High betweenness centrality (0.339) - this node is a cross-community bridge."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `EduPersona Maths Mentor — Implementation & Learning Plan` connect `Community 1` to `Community 2`?",
+      "why": "High betweenness centrality (0.250) - this node is a cross-community bridge."
+    }
+  ]
+}

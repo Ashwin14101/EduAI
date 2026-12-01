@@ -1,0 +1,10 @@
+{
+  "version": "1",
+  "name": "EduAI Persona Educator API",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git",
+    ".venv"
+  ]
+}

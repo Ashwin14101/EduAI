@@ -1,0 +1,28 @@
+# Frontend Dockerfile for EduAI v3.0
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install pnpm
+RUN npm install -g pnpm@9
+
+# Copy package files
+COPY frontend/package.json frontend/pnpm-lock.yaml* ./
+
+# Install dependencies
+RUN pnpm install --frozen-lockfile
+
+# Copy application code
+COPY frontend/ ./
+
+# Compile the production application before dropping privileges
+RUN pnpm build
+
+# Allow the non-root runtime user to write Next.js cache files
+RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001 \
+    && chown -R nextjs:nodejs /app
+USER nextjs
+
+EXPOSE 3000
+
+CMD ["pnpm", "start"]

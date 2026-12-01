@@ -1,0 +1,31 @@
+meta {
+  name: Run Jailed Python
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/sandbox/run-python
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "code": "import math\ntheta = 4.0\nlr = 0.25\nprint('next:', theta - lr * 4.0, 'sqrt:', round(math.sqrt(16), 1))"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.provenance: eq sandbox_executed
+}
+
+docs {
+  Executes AST-validated Python inside an isolated `python -I` subprocess (2s timeout; allows `math`, `statistics`, `itertools` only).
+}

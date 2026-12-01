@@ -1,0 +1,98 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edudata-core"
+version = "3.0.0"
+description = "EduAI — Persona Educator Core Backend (v3.0 Final)"
+requires-python = ">=3.11"
+dependencies = [
+    # FastAPI, HTTP client and ASGI
+    "fastapi>=0.111.0",
+    "httpx>=0.27.0",
+    "uvicorn[standard]>=0.31.0",
+
+    # Pydantic v2 for data validation
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.2.0",
+
+    # LangGraph for agentic educator loop
+    "langgraph>=0.1.0",
+    "langchain-core>=0.1.0",
+    "langchain-community>=0.1.0",
+
+    # Async PostgreSQL with pgvector support
+    "asyncpg>=0.29.0",
+    "SQLAlchemy[asyncio]>=2.0.30",
+    "pgvector>=0.2.2",
+
+    # Redis and Streams for turn_epoch fencing
+    "redis>=5.0.1",
+
+    # Math-Verify and symbolic verification
+    "huggingface-hub>=0.23.0",
+    "latex2sympy2-extended>=1.0.0",
+    "sympy>=1.13",
+
+    # OCR and voice
+    "google-generativeai>=0.8.0",  # Gemini 2.5 Flash
+    "faster-whisper>=1.0.0",
+    "edge-tts>=4.0.0",
+    "livekit>=0.7.0",
+
+    # Langfuse observability
+    "langfuse>=3.3.3",
+
+    # Rate limiting
+    "slowapi>=0.1.9",
+
+    # Testing and quality
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.24.0",
+    "hypothesis>=6.123.0",
+    "pytest-rerunfailures>=13.0.0",
+
+    # Linting and type checking
+    "ruff>=0.5.0",
+    "mypy>=1.10.0",
+
+    # Utility and monitoring
+    "python-dotenv>=1.0.1",
+    "jinja2>=3.1.0",
+    "tenacity>=8.2.0",  # retry logic
+    "pydantic-settings[dotenv]>=2.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "types-requests",
+    "pytest-cov",
+    "pytest-mock",
+]
+
+[project.scripts]
+edudata = "backend.app.main:app"
+
+[tool.ruff]
+line-length = 120
+
+[tool.mypy]
+explicit_package_bases = true
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["backend"]
+python_files = ["test_*.py", "*_test.py"]
+addopts = "-q"
+markers = [
+    "verifier: mark verifier tests",
+    "bkt: mark BKT/memory tests",
+    "sandbox: mark sandbox/safety tests",
+    "integration: mark integration tests",
+]
+
+[tool.setuptools.packages.find]
+include = ["backend*"]

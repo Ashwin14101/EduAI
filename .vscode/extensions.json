@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "bruno-api-client.bruno",
+    "humao.rest-client",
+    "ms-python.python",
+    "charliermarsh.ruff",
+    "dbaeumer.vscode-eslint"
+  ]
+}

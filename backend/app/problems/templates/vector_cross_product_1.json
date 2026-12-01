@@ -1,0 +1,10 @@
+{
+  "id": "vector_cross_product_1",
+  "name": "Vector Cross Product",
+  "description": "Compute cross product in i, j, k basis",
+  "template": "Compute a × b for a = 2î + ĵ and b = î + 3ĵ (use \\hat{k} in LaTeX)",
+  "context": {"answer_latex": "5\\hat{k}"},
+  "difficulty": "medium",
+  "tags": ["vector", "vectors"],
+  "subject": "math"
+}

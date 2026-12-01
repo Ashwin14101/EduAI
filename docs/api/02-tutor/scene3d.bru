@@ -1,0 +1,29 @@
+meta {
+  name: Compile Dynamic 3D Scene
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tutor/scene3d
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "topic": "3D Saddle Point and Gradient Descent Valley"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Compiles any STEM concept into an interactive Three.js SceneSpec rendered by `EduScene3D.tsx`.
+}

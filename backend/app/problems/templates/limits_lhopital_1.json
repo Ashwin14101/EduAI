@@ -1,0 +1,10 @@
+{
+  "id": "limits_lhopital_1",
+  "name": "Standard Trigonometric Limit",
+  "description": "Evaluate classic limit as x approaches 0",
+  "template": "Evaluate: lim(x → 0) sin({{a}}x) / x",
+  "context": {"a": 3, "answer_latex": "3"},
+  "difficulty": "medium",
+  "tags": ["calculus", "limits"],
+  "subject": "math"
+}

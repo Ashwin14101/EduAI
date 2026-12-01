@@ -1,0 +1,321 @@
+{
+  "quantum_computing": {
+    "subject": "quantum_computing",
+    "title": "Quantum Computing",
+    "total_skills": 10,
+    "skills": [
+      {
+        "id": 1,
+        "name": "Quantum Computing: Core Foundations & Vocabulary",
+        "prerequisites_json": [],
+        "description": "Establish first-principles notation, terminology, and mental models.",
+        "estimated_hours": 4
+      },
+      {
+        "id": 2,
+        "name": "Quantum Computing: Mathematical & Architectural Mechanics",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Understand internal transformations, state flow, and invariants.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 3,
+        "name": "Quantum Computing: Component Implementation Patterns",
+        "prerequisites_json": [
+          2
+        ],
+        "description": "Build clean baseline modules and trace data step by step.",
+        "estimated_hours": 6
+      },
+      {
+        "id": 4,
+        "name": "Quantum Computing: Tooling, Frameworks & Integration",
+        "prerequisites_json": [
+          3
+        ],
+        "description": "Connect ecosystem libraries and validate real interfaces.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 5,
+        "name": "Quantum Computing: Bottlenecks, Scaling & Latency",
+        "prerequisites_json": [
+          4
+        ],
+        "description": "Measure throughput, memory, and complexity trade-offs.",
+        "estimated_hours": 6
+      },
+      {
+        "id": 6,
+        "name": "Quantum Computing: Error Handling, Edge Cases & Debugging",
+        "prerequisites_json": [
+          5
+        ],
+        "description": "Diagnose failure modes, race conditions, and boundary inputs.",
+        "estimated_hours": 4
+      },
+      {
+        "id": 7,
+        "name": "Quantum Computing: Testing, Evaluation & Benchmarking",
+        "prerequisites_json": [
+          6
+        ],
+        "description": "Write quantitative checks and validate accuracy/reliability.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 8,
+        "name": "Quantum Computing: Production Deployment & Capstone",
+        "prerequisites_json": [
+          7
+        ],
+        "description": "Ship an end-to-end project and defend architecture decisions.",
+        "estimated_hours": 8
+      },
+      {
+        "id": 9,
+        "name": "Quantum Computing: Advanced Optimization & Internals",
+        "prerequisites_json": [
+          8
+        ],
+        "description": "Tune low-level hotspots and hardware/algorithmic efficiency.",
+        "estimated_hours": 6
+      },
+      {
+        "id": 10,
+        "name": "Quantum Computing: Mock Interview & Mastery Synthesis",
+        "prerequisites_json": [
+          9
+        ],
+        "description": "Practice whiteboard walkthroughs and open-ended design probes.",
+        "estimated_hours": 5
+      }
+    ],
+    "topological_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "source": "offline_fallback",
+    "load_ms": 93.146
+  },
+  "llm_inference_engineer": {
+    "subject": "llm_inference_engineer",
+    "title": "LLM Inference Engineer",
+    "total_skills": 10,
+    "skills": [
+      {
+        "id": 1,
+        "name": "Transformer Architecture Refresher",
+        "prerequisites_json": [],
+        "description": "Deep dive into self-attention, multi-head attention, positional encodings, and feed-forward layers in modern transformer models.",
+        "estimated_hours": 8
+      },
+      {
+        "id": 2,
+        "name": "Autoregressive Generation & Sampling",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Understand tokenization, KV caching mechanics, and decoding strategies like temperature, top-k, top-p, and repetition penalties.",
+        "estimated_hours": 10
+      },
+      {
+        "id": 3,
+        "name": "PyTorch Optimization & Profiling",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Master PyTorch internals, memory management, CUDA streams, torch.compile, and profiling tools like PyTorch Profiler and Nsight.",
+        "estimated_hours": 12
+      },
+      {
+        "id": 4,
+        "name": "Model Quantization Fundamentals",
+        "prerequisites_json": [
+          1,
+          2
+        ],
+        "description": "Learn Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT) covering FP8, INT8, and INT4 (GPTQ, AWQ, GGUF).",
+        "estimated_hours": 15
+      },
+      {
+        "id": 5,
+        "name": "KV Cache Optimization & PagedAttention",
+        "prerequisites_json": [
+          2,
+          3
+        ],
+        "description": "Analyze memory bottlenecks of KV caches and study advanced memory management techniques like PagedAttention and vLLM architecture.",
+        "estimated_hours": 14
+      },
+      {
+        "id": 6,
+        "name": "High-Throughput Serving Frameworks",
+        "prerequisites_json": [
+          3,
+          5
+        ],
+        "description": "Deploy and configure production-grade inference engines such as vLLM, TGI (Text Generation Inference), and TensorRT-LLM.",
+        "estimated_hours": 16
+      },
+      {
+        "id": 7,
+        "name": "Kernel Fusion & Custom CUDA Operations",
+        "prerequisites_json": [
+          3,
+          4
+        ],
+        "description": "Write and optimize custom CUDA kernels (FlashAttention, fused RMSNorm, quantized GEMMs) to reduce memory bandwidth overhead.",
+        "estimated_hours": 20
+      },
+      {
+        "id": 8,
+        "name": "Distributed Inference & Tensor Parallelism",
+        "prerequisites_json": [
+          5,
+          6
+        ],
+        "description": "Scale large language models across multiple GPUs and nodes using Tensor Parallelism (TP), Pipeline Parallelism (PP), and Megatron-LM styles.",
+        "estimated_hours": 18
+      },
+      {
+        "id": 9,
+        "name": "Speculative Decoding & Latency Reduction",
+        "prerequisites_json": [
+          2,
+          6
+        ],
+        "description": "Implement speculative execution, draft-target model pairing, and Medusa heads to dramatically accelerate generation throughput.",
+        "estimated_hours": 14
+      },
+      {
+        "id": 10,
+        "name": "Production LLM Operations & Cost Optimization",
+        "prerequisites_json": [
+          6,
+          8,
+          9
+        ],
+        "description": "Architect resilient LLM serving infrastructure with autoscaling, load balancing, dynamic batching, SLO monitoring, and cost-per-token optimization.",
+        "estimated_hours": 15
+      }
+    ],
+    "topological_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      6,
+      8,
+      9,
+      10
+    ],
+    "source": "omniroute_live",
+    "load_ms": 4156.288
+  },
+  "systems___gpu_inference_architect": {
+    "subject": "systems___gpu_inference_architect",
+    "title": "Systems & GPU Inference Architect",
+    "total_skills": 8,
+    "skills": [
+      {
+        "id": 1,
+        "name": "Advanced Computer Architecture & Memory Hierarchies",
+        "prerequisites_json": [],
+        "description": "Deep dive into CPU/GPU cache hierarchies, NUMA architectures, memory bandwidth bottlenecks, and instruction-level parallelism.",
+        "estimated_hours": 15
+      },
+      {
+        "id": 2,
+        "name": "CUDA Programming & GPU Execution Model",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Mastering the CUDA programming model, thread blocks, warps, warp divergence, shared memory banks, and memory coalescence.",
+        "estimated_hours": 30
+      },
+      {
+        "id": 3,
+        "name": "Deep Learning Framework Internals & Computation Graphs",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Understanding PyTorch/TensorFlow runtimes, eager vs. graph mode, operator fusion, memory allocators, and automatic differentiation internals.",
+        "estimated_hours": 20
+      },
+      {
+        "id": 4,
+        "name": "Advanced CUDA Optimization & Profiling",
+        "prerequisites_json": [
+          2,
+          3
+        ],
+        "description": "Using Nsight Systems and Nsight Compute, optimizing kernel execution, loop unrolling, vectorised memory loads, and reducing register pressure.",
+        "estimated_hours": 35
+      },
+      {
+        "id": 5,
+        "name": "Model Quantization & Numerical Formats",
+        "prerequisites_json": [
+          3
+        ],
+        "description": "Exploring FP16, BF16, TF32, INT8, FP8, and AWQ/GPTQ quantization techniques, calibration, and numerical stability trade-offs.",
+        "estimated_hours": 20
+      },
+      {
+        "id": 6,
+        "name": "LLM Inference Engines & Serving Runtimes",
+        "prerequisites_json": [
+          4,
+          5
+        ],
+        "description": "Architectural internals of vLLM, TensorRT-LLM, and TGI. Implementing PagedAttention, continuous batching, and KV-cache management.",
+        "estimated_hours": 40
+      },
+      {
+        "id": 7,
+        "name": "Distributed Inference & Multi-GPU Scaling",
+        "prerequisites_json": [
+          4,
+          6
+        ],
+        "description": "Tensor parallelism, pipeline parallelism, Megatron-LM scaling, NCCL communication primitives, and Zero Redundancy Optimizer (ZeRO) for inference.",
+        "estimated_hours": 30
+      },
+      {
+        "id": 8,
+        "name": "Production MLOps & Hardware-Level Inference Orchestration",
+        "prerequisites_json": [
+          6,
+          7
+        ],
+        "description": "Deploying high-throughput, low-latency GPU clusters, Triton Inference Server orchestration, autoscaling, and hardware failure mitigation.",
+        "estimated_hours": 25
+      }
+    ],
+    "topological_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "source": "omniroute_live",
+    "load_ms": 4074.451
+  }
+}

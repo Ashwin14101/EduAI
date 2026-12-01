@@ -1,0 +1,10 @@
+{
+  "id": "derivative_power_1",
+  "name": "Power Rule & Polynomial Derivative",
+  "description": "Compute derivative d/dx of polynomial function",
+  "template": "Find the derivative with respect to x of: f(x) = {{c}}x^{{n}} + {{b}}x",
+  "context": {"c": 3, "n": 2, "b": 5, "base_expr": "3x^2 + 5x", "answer_latex": "6x + 5"},
+  "difficulty": "medium",
+  "tags": ["calculus", "derivative"],
+  "subject": "math"
+}

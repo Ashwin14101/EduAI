@@ -1,0 +1,10 @@
+{
+  "id": "linear_equation_1",
+  "name": "Linear Equation Solver",
+  "description": "Solve 1D linear equation for x",
+  "template": "Solve for x: {{a}}x + {{b}} = {{c}}",
+  "context": {"a": 2, "b": 3, "c": 11, "answer_latex": "4"},
+  "difficulty": "easy",
+  "tags": ["algebra", "linear"],
+  "subject": "math"
+}

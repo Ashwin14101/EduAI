@@ -1,0 +1,10 @@
+{
+  "id": "integral_polynomial_1",
+  "name": "Indefinite Polynomial Integral",
+  "description": "Apply reverse power rule with constant + C",
+  "template": "Evaluate: ∫ (3x² + 2x) dx",
+  "context": {"base_expr": "3x^2 + 2x", "answer_latex": "x^3 + x^2 + C"},
+  "difficulty": "easy",
+  "tags": ["calculus", "integral"],
+  "subject": "math"
+}

@@ -1,0 +1,35 @@
+{
+  "subject": "cs",
+  "skills": [
+    {
+      "id": 101,
+      "name": "Internet Fundamentals",
+      "prerequisites_json": []
+    },
+    {
+      "id": 102,
+      "name": "HTTP/HTTPS Protocol",
+      "prerequisites_json": [101]
+    },
+    {
+      "id": 103,
+      "name": "DNS & Domain Resolution",
+      "prerequisites_json": [101]
+    },
+    {
+      "id": 104,
+      "name": "RESTful APIs & JSON",
+      "prerequisites_json": [102]
+    },
+    {
+      "id": 105,
+      "name": "Database Design & SQL",
+      "prerequisites_json": []
+    },
+    {
+      "id": 106,
+      "name": "Backend Authentication (JWT/OAuth)",
+      "prerequisites_json": [104, 105]
+    }
+  ]
+}

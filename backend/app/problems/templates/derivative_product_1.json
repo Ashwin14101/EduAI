@@ -1,0 +1,10 @@
+{
+  "id": "derivative_product_1",
+  "name": "Product Rule (Exponential)",
+  "description": "Differentiate product x * e^x",
+  "template": "Find d/dx of f(x) = x · e^{x}",
+  "context": {"base_expr": "x*exp(x)", "answer_latex": "(x + 1)*e^{x}"},
+  "difficulty": "medium",
+  "tags": ["calculus", "derivative"],
+  "subject": "math"
+}

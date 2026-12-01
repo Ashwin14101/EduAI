@@ -1,0 +1,10 @@
+{
+  "id": "vector_magnitude_1",
+  "name": "Vector Magnitude",
+  "description": "Compute Euclidean norm of a 2D vector",
+  "template": "Find the magnitude |v| of v = 3î + 4ĵ",
+  "context": {"answer_latex": "5"},
+  "difficulty": "easy",
+  "tags": ["vector", "vectors"],
+  "subject": "math"
+}

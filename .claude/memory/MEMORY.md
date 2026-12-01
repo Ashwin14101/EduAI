@@ -1,0 +1,21 @@
+## Session Edits
+- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 11:10
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:09
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:08
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:07
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:06
+- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:19
+- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:18
+- **Edited** `backend/app/api/revision.py` at 2026-12-01 00:18
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:18
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:16
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit; cd /Users/kothaash` →  (2026-12-01 00:13)
+- **Edited** `infra/Dockerfile.frontend` at 2026-12-01 00:13
+- **Edited** `backend/app/api/voice.py` at 2026-12-01 00:03
+- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:03
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:57
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:56
+- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:55
+- **Edited** `backend/app/api/ws_router.py` at 2026-11-30 22:54
+- **Edited** `backend/app/api/ws_router.py` at 2026-11-30 22:52
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-11-30 20:39

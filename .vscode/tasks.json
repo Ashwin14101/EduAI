@@ -1,0 +1,114 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "EduAI: Start Backend (:8000)",
+      "type": "shell",
+      "command": "${workspaceFolder}/backend/.venv/bin/uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "eduai-dev"
+      },
+      "problemMatcher": {
+        "owner": "eduai-uvicorn",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Started reloader process|Uvicorn running on",
+          "endsPattern": "Application startup complete"
+        }
+      }
+    },
+    {
+      "label": "EduAI: Start Frontend (:3000)",
+      "type": "shell",
+      "command": "npm --prefix ${workspaceFolder}/frontend run dev -- --port 3000",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "eduai-dev"
+      },
+      "problemMatcher": {
+        "owner": "eduai-next",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Next.js|Starting",
+          "endsPattern": "Ready in"
+        }
+      }
+    },
+    {
+      "label": "EduAI: Wait Until Ports Ready",
+      "type": "shell",
+      "command": "echo 'Waiting for :8000 and :3000...' && until curl -sf http://127.0.0.1:8000/health >/dev/null && curl -sf http://127.0.0.1:3000 >/dev/null; do sleep 0.5; done && echo 'EduAI Ready!'",
+      "dependsOn": [
+        "EduAI: Start Backend (:8000)",
+        "EduAI: Start Frontend (:3000)"
+      ],
+      "dependsOrder": "parallel",
+      "presentation": {
+        "reveal": "silent"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "EduAI: Open Frontend in IDE (localhost:3000)",
+      "command": "${input:openFrontendSimpleBrowser}",
+      "problemMatcher": []
+    },
+    {
+      "label": "EduAI: Open Swagger API Docs in IDE (:8000/docs)",
+      "command": "${input:openDocsSimpleBrowser}",
+      "problemMatcher": []
+    },
+    {
+      "label": "EduAI: Run Bruno API Suite (Terminal)",
+      "type": "shell",
+      "command": "cd ${workspaceFolder}/docs/api && bru run --env Local",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "EduAI: Start Full Stack + Open IDE Preview",
+      "dependsOn": [
+        "EduAI: Wait Until Ports Ready",
+        "EduAI: Open Frontend in IDE (localhost:3000)"
+      ],
+      "dependsOrder": "sequence",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "openFrontendSimpleBrowser",
+      "type": "command",
+      "command": "simpleBrowser.show",
+      "args": [
+        "http://localhost:3000"
+      ]
+    },
+    {
+      "id": "openDocsSimpleBrowser",
+      "type": "command",
+      "command": "simpleBrowser.show",
+      "args": [
+        "http://localhost:8000/docs"
+      ]
+    }
+  ]
+}

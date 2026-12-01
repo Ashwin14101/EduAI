@@ -1,0 +1,40 @@
+{
+  "subject": "science",
+  "skills": [
+    {
+      "id": 301,
+      "name": "Units, Measurements & Vectors",
+      "prerequisites_json": []
+    },
+    {
+      "id": 302,
+      "name": "1D & 2D Kinematics",
+      "prerequisites_json": [301]
+    },
+    {
+      "id": 303,
+      "name": "Newton's Laws of Motion",
+      "prerequisites_json": [302]
+    },
+    {
+      "id": 304,
+      "name": "Work, Energy & Conservation",
+      "prerequisites_json": [303]
+    },
+    {
+      "id": 305,
+      "name": "Momentum & Collisions",
+      "prerequisites_json": [303]
+    },
+    {
+      "id": 306,
+      "name": "Heat & Thermodynamics",
+      "prerequisites_json": [304]
+    },
+    {
+      "id": 307,
+      "name": "Electric Fields & Circuits",
+      "prerequisites_json": [301, 304]
+    }
+  ]
+}

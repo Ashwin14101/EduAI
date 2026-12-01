@@ -1,0 +1,34 @@
+meta {
+  name: Resolve Student Doubt
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tutor/resolve-doubt
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "topic": "Chain Rule",
+    "doubt_question": "Why do we multiply by the inner derivative g'(x) instead of just differentiating the outer function?",
+    "step_number": 2,
+    "step_content": "d/dx [f(g(x))] = f'(g(x)) * g'(x)",
+    "persona_slug": "{{personaSlug}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.direct_answer: isString
+}
+
+docs {
+  Mid-lecture student doubt interrupt endpoint used by LiveTeacherBoard when clicking or circling a board step.
+}

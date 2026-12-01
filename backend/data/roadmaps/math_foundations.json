@@ -1,0 +1,45 @@
+{
+  "subject": "math",
+  "skills": [
+    {
+      "id": 201,
+      "name": "Variables & Algebraic Expressions",
+      "prerequisites_json": []
+    },
+    {
+      "id": 202,
+      "name": "Linear Equations & Inequalities",
+      "prerequisites_json": [201]
+    },
+    {
+      "id": 203,
+      "name": "Quadratic Equations & Parabolas",
+      "prerequisites_json": [202]
+    },
+    {
+      "id": 204,
+      "name": "Functions, Graphs & Limits",
+      "prerequisites_json": [202]
+    },
+    {
+      "id": 205,
+      "name": "Derivatives & Chain Rule",
+      "prerequisites_json": [204]
+    },
+    {
+      "id": 206,
+      "name": "Matrices, Vectors & Dot Products",
+      "prerequisites_json": [202]
+    },
+    {
+      "id": 207,
+      "name": "Partial Derivatives & Gradients",
+      "prerequisites_json": [205, 206]
+    },
+    {
+      "id": 208,
+      "name": "Gradient Descent & Loss Optimization",
+      "prerequisites_json": [203, 207]
+    }
+  ]
+}

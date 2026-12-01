@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "edupersona"
+version = "0.1.0"
+description = "EduAI — Persona Educator Multi-Subject Continuous AI Educator"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.27.0",
+    "sqlalchemy[pgvector]>=2.0.0,<3.0.0",
+    "aioredis>=2.0.0",
+    "pydantic>=2.5.0",
+    "latex2sympy2>=0.18.0",
+    "sympy>=1.12.0",
+]
+
+[project.optional-dependencies]
+commercial = [
+    "stripe>=10.0.0",
+    "sendgrid>=8.0.0",
+]
+
+analytics = [
+    "hypothesis>=6.0.0",
+    "redis>=5.0.1",
+]
+
+gamification = [
+    "httpx>=0.23.0",
+]
+
+dev = [
+    "ruff>=0.1.0",
+    "mypy>=1.0.0",
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+    "types-requests",
+]
+
+[project.scripts]
+edupersona = "backend.app.main:app"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "W"]
+ignore = ["E501"]
+
+[tool.mypy]
+explicit_package_bases = true
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

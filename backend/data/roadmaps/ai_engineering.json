@@ -1,0 +1,13 @@
+{
+  "subject": "ai_engineering",
+  "skills": [
+    { "id": 401, "name": "Python & Linear Algebra Foundations", "prerequisites_json": [] },
+    { "id": 402, "name": "Probability, Distributions & Bayes Theorem", "prerequisites_json": [401] },
+    { "id": 403, "name": "Gradient Descent & Backpropagation", "prerequisites_json": [401, 402] },
+    { "id": 404, "name": "Transformer Self-Attention & Embeddings", "prerequisites_json": [403] },
+    { "id": 405, "name": "Prompt Engineering & Structured Outputs", "prerequisites_json": [404] },
+    { "id": 406, "name": "Hybrid RAG (Dense Vectors + BM25 + Reranking)", "prerequisites_json": [404, 405] },
+    { "id": 407, "name": "Stateful AI Agents & Tool Calling Loops", "prerequisites_json": [405, 406] },
+    { "id": 408, "name": "LLM Evals, Latency & Cost Routing", "prerequisites_json": [406, 407] }
+  ]
+}
