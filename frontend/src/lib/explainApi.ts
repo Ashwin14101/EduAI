@@ -36,6 +36,39 @@ export async function explainOnBoard(topic: string, level: ExplainLevel): Promis
   return (await res.json()) as Explanation;
 }
 
+/** A lesson read from a PDF, with how much of the document it covers. */
+export interface PdfLesson extends Explanation {
+  source: string;
+  pages_covered: number[];
+  pages_total: number;
+  chunks_total: number;
+  chunks_attempted: number;
+  chunks_explained: number;
+}
+
+/** Upload a PDF and get a whiteboard lesson on its first sections (POST /api/v1/explain/pdf). */
+export async function explainPdf(file: File, level: ExplainLevel): Promise<PdfLesson> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("level", level);
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/pdf`, {
+    method: "POST",
+    cache: "no-store",
+    body: form,
+  });
+  if (!res.ok) {
+    let detail = `Request failed (HTTP ${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the generic message
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as PdfLesson;
+}
+
 export type CheckStatus = "start" | "verified" | "mismatch" | "unverified";
 
 export interface MathStep {

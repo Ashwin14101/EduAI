@@ -86,15 +86,13 @@ def _clean_formula(value: Any) -> str | None:
     return sanitized or None
 
 
-def parse_explanation(raw: dict[str, Any], topic: str, level: Level) -> Explanation:
-    """Validate a model reply and return a clean explanation.
+def parse_steps(raw_steps: Any, min_steps: int, max_steps: int) -> list[ExplainStep]:
+    """Validate a ``steps`` list from a model reply and return the usable steps.
 
     Steps with nothing to show are skipped. Writes are trimmed to a length a board line can
-    hold. Formulas the LaTeX validator rejects are dropped. Raises ValueError if fewer than
-    MIN_STEPS usable steps remain.
+    hold. Formulas the LaTeX validator rejects are dropped. At most ``max_steps`` are kept.
+    Raises ValueError if fewer than ``min_steps`` usable steps remain.
     """
-    title = _clean_text(raw.get("title"), MAX_TITLE_CHARS) or _clean_text(topic, MAX_TITLE_CHARS)
-    raw_steps = raw.get("steps")
     if not isinstance(raw_steps, list):
         raise ValueError("The AI answer had no steps list")
 
@@ -104,8 +102,10 @@ def parse_explanation(raw: dict[str, Any], topic: str, level: Level) -> Explanat
             continue
         step_title = _clean_text(item.get("title"), MAX_TITLE_CHARS)
         narration = _clean_text(item.get("narration"), MAX_NARRATION_CHARS)
-        writes_raw = item.get("writes") if isinstance(item.get("writes"), list) else []
-        formulas_raw = item.get("formulas") if isinstance(item.get("formulas"), list) else []
+        writes_value = item.get("writes")
+        writes_raw: list[Any] = writes_value if isinstance(writes_value, list) else []
+        formulas_value = item.get("formulas")
+        formulas_raw: list[Any] = formulas_value if isinstance(formulas_value, list) else []
         writes = [w for w in (_clean_text(x, MAX_WRITE_CHARS) for x in writes_raw) if w][:MAX_WRITES_PER_STEP]
         formulas = [f for f in (_clean_formula(x) for x in formulas_raw) if f][:MAX_FORMULAS_PER_STEP]
         if not step_title or (not narration and not writes and not formulas):
@@ -118,9 +118,16 @@ def parse_explanation(raw: dict[str, Any], topic: str, level: Level) -> Explanat
                 formulas=formulas,
             )
         )
-        if len(steps) == MAX_STEPS:
+        if len(steps) == max_steps:
             break
 
-    if len(steps) < MIN_STEPS:
-        raise ValueError(f"The AI answer had only {len(steps)} usable steps; at least {MIN_STEPS} are needed")
+    if len(steps) < min_steps:
+        raise ValueError(f"The AI answer had only {len(steps)} usable steps; at least {min_steps} are needed")
+    return steps
+
+
+def parse_explanation(raw: dict[str, Any], topic: str, level: Level) -> Explanation:
+    """Validate a model reply and return a clean topic lesson of MIN_STEPS to MAX_STEPS steps."""
+    title = _clean_text(raw.get("title"), MAX_TITLE_CHARS) or _clean_text(topic, MAX_TITLE_CHARS)
+    steps = parse_steps(raw.get("steps"), MIN_STEPS, MAX_STEPS)
     return Explanation(title=title, level=level, steps=steps)

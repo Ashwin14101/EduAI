@@ -1,15 +1,18 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { PenTool, RotateCcw, Send, Sigma, FastForward } from "lucide-react";
+import { FastForward, FileText, PenTool, RotateCcw, Send, Sigma } from "lucide-react";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { HandLine, HandMathBoard } from "@/components/board/HandMathBoard";
 import { InkLayer } from "@/components/board/InkLayer";
 import type { Beat } from "@/hooks/useBoardStepController";
-import { CheckStatus, ExplainLevel, Explanation, MathSolution, explainOnBoard, solveMath } from "@/lib/explainApi";
+import { CheckStatus, ExplainLevel, Explanation, MathSolution, explainOnBoard, explainPdf, solveMath } from "@/lib/explainApi";
 import { MentorHeader, StatusMessage, inputStyle, labelStyle, pageStyle } from "@/components/mentor/MentorUi";
 
-type Mode = "topic" | "math";
+type Mode = "topic" | "math" | "pdf";
+
+// Must match MAX_UPLOAD_BYTES in backend/app/explainer/pdf_lesson.py.
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const AUTO_WRITE_MS = 3000;
 const TOPIC_EXAMPLES = ["photosynthesis", "supply and demand", "the French Revolution", "recursion in Python", "Newton's second law"];
@@ -82,6 +85,7 @@ export default function ExplainPage() {
   const [isError, setIsError] = useState(false);
   const [runId, setRunId] = useState(0);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
 
   const topicItems = useMemo(() => (lesson ? topicBeats(lesson) : []), [lesson]);
   const math = useMemo(() => (solution ? mathLines(solution) : null), [solution]);
@@ -91,6 +95,7 @@ export default function ExplainPage() {
   const switchMode = (next: Mode) => {
     setMode(next);
     setInput("");
+    setPdfFile(null);
     setMessage("");
     setIsError(false);
   };
@@ -98,12 +103,29 @@ export default function ExplainPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = input.trim();
-    if (clean.length < 3 || busy) return;
+    if (mode === "pdf" ? !pdfFile || busy : clean.length < 3 || busy) return;
     setBusy(true);
     setMessage("");
     setIsError(false);
     try {
-      if (mode === "math") {
+      if (mode === "pdf" && pdfFile) {
+        const result = await explainPdf(pdfFile, level);
+        setLesson(result);
+        setSolution(null);
+        const skipped =
+          result.chunks_explained < result.chunks_attempted
+            ? ` ${result.chunks_attempted - result.chunks_explained} section(s) could not be explained and were left out.`
+            : "";
+        const longer =
+          result.chunks_total > result.chunks_attempted
+            ? " The PDF is longer than the reading limit, so its later sections were not read."
+            : "";
+        setMessage(
+          `Read ${result.source}: explained ${result.chunks_explained} of ${result.chunks_attempted} sections, ` +
+            `covering pages ${result.pages_covered.join(", ")} of ${result.pages_total}.${skipped}${longer} ` +
+            "Press “Next step” to write each one."
+        );
+      } else if (mode === "math") {
         const result = await solveMath(clean, level);
         setSolution(result);
         setLesson(null);
@@ -136,6 +158,7 @@ export default function ExplainPage() {
 
   const hasBoard = solution !== null || lesson !== null;
   const examples = mode === "math" ? MATH_EXAMPLES : TOPIC_EXAMPLES;
+  const submitDisabled = mode === "pdf" ? !pdfFile || busy : busy || input.trim().length < 3;
   const lineCount = math ? math.lines.length : topicItems.length;
   const finished = index >= lineCount;
 
@@ -156,12 +179,14 @@ export default function ExplainPage() {
       <MentorHeader
         badge="BOARD EXPLAINER"
         icon={mode === "math" ? <Sigma size={12} /> : <PenTool size={12} />}
-        title={mode === "math" ? "Solve maths" : "Explain any topic"}
+        title={mode === "math" ? "Solve maths" : mode === "pdf" ? "Explain a PDF" : "Explain any topic"}
         accent={mode === "math" ? "on the board" : "on the board"}
         subtitle={
           mode === "math"
             ? "Type a maths problem. The tutor writes the working line by line in pencil, with the operation in blue in the margin, and checks each line."
-            : "Type any subject. The tutor writes each idea on a whiteboard, one step at a time, and explains it in plain words."
+            : mode === "pdf"
+              ? "Upload a PDF. The tutor reads it and writes an explanation of each section on the whiteboard, with the pages it comes from."
+              : "Type any subject. The tutor writes each idea on a whiteboard, one step at a time, and explains it in plain words."
         }
       />
 
@@ -172,22 +197,51 @@ export default function ExplainPage() {
         <button type="button" role="tab" aria-selected={mode === "math"} className={mode === "math" ? "btn btn-primary" : "btn"} onClick={() => switchMode("math")}>
           <Sigma size={14} /> Solve a maths problem
         </button>
+        <button type="button" role="tab" aria-selected={mode === "pdf"} className={mode === "pdf" ? "btn btn-primary" : "btn"} onClick={() => switchMode("pdf")}>
+          <FileText size={14} /> Explain a PDF
+        </button>
       </div>
 
       <form onSubmit={handleSubmit} className="card" style={{ padding: "1.1rem 1.25rem", marginBottom: "1.25rem" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 180px auto", gap: "0.75rem", alignItems: "end" }}>
           <div>
-            <label htmlFor="explain-input" style={labelStyle}>
-              {mode === "math" ? "Maths problem" : "What should the tutor explain?"}
-            </label>
-            <input
-              id="explain-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              maxLength={300}
-              placeholder={mode === "math" ? "e.g. solve 2x + 3 = 11" : "e.g. photosynthesis, supply and demand"}
-              style={inputStyle}
-            />
+            {mode === "pdf" ? (
+              <>
+                <label htmlFor="explain-pdf" style={labelStyle}>PDF to explain (up to 10 MB)</label>
+                <input
+                  id="explain-pdf"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (file && file.size > MAX_PDF_BYTES) {
+                      setPdfFile(null);
+                      setIsError(true);
+                      setMessage("This PDF is larger than 10 MB. Choose a smaller file.");
+                      return;
+                    }
+                    setPdfFile(file);
+                    setMessage("");
+                    setIsError(false);
+                  }}
+                  style={inputStyle}
+                />
+              </>
+            ) : (
+              <>
+                <label htmlFor="explain-input" style={labelStyle}>
+                  {mode === "math" ? "Maths problem" : "What should the tutor explain?"}
+                </label>
+                <input
+                  id="explain-input"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  maxLength={300}
+                  placeholder={mode === "math" ? "e.g. solve 2x + 3 = 11" : "e.g. photosynthesis, supply and demand"}
+                  style={inputStyle}
+                />
+              </>
+            )}
           </div>
           <div>
             <label htmlFor="explain-level" style={labelStyle}>Level</label>
@@ -197,12 +251,12 @@ export default function ExplainPage() {
               <option value="advanced">Advanced</option>
             </select>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={busy || input.trim().length < 3}>
-            <Send size={14} /> {busy ? "Working…" : mode === "math" ? "Solve on the board" : "Explain on the board"}
+          <button type="submit" className="btn btn-primary" disabled={submitDisabled}>
+            <Send size={14} /> {busy ? "Working…" : mode === "math" ? "Solve on the board" : mode === "pdf" ? "Explain PDF on the board" : "Explain on the board"}
           </button>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "0.9rem" }}>
-          {examples.map((ex) => (
+          {mode !== "pdf" && examples.map((ex) => (
             <button key={ex} type="button" className="btn" style={{ fontSize: "0.8rem" }} onClick={() => setInput(ex)}>
               {ex}
             </button>
@@ -269,7 +323,9 @@ export default function ExplainPage() {
         <div className="card" style={{ padding: "1.5rem", color: "var(--fg-muted)" }}>
           {mode === "math"
             ? "Type a maths problem above. The working will be written here, line by line."
-            : "Type a topic above. The whiteboard will draw the lesson here."}
+            : mode === "pdf"
+              ? "Choose a PDF above. The whiteboard will explain its sections here, one step at a time."
+              : "Type a topic above. The whiteboard will draw the lesson here."}
         </div>
       )}
     </div>

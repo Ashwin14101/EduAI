@@ -126,3 +126,11 @@ const limit = i === currentStepIndex ? animatedOpCount : step.ops.length;
 **Concept Mastered**: Zero-lag step-by-step whiteboard rendering with proper LaTeX math, synchronized narration, staggered stroke animation, and fallback to free-form student drawing.  
 **Core Mechanism**: `board_step` WebSocket event → BoardStepController queue → Staggered animation (75ms per op) → KaTeX render + TTS narration.  
 **Verification**: ✅ Backend 122/122 tests, ✅ Frontend TypeScript, ✅ Stroke animation engine complete.
+
+---
+
+**Concept Mastered**: Turning untrusted PDF text into a whiteboard lesson in bounded model calls.  
+**Core Mechanism**: `extract_pages` (pypdf, in a worker thread) → `chunk_pages` (word packing with page tracking, long words split, nothing lost) → one model call per chunk, 3 at a time, 25 s each → `parse_steps` per chunk → merged lesson with `pages_covered` and `chunks_explained`, so the UI reports what was actually read.  
+**Gotcha**: a chunk boundary can split a page across two chunks, so a failing page can make two chunks fail. Tests compute the expected failures from the same chunking instead of hard-coding a count.  
+**Gotcha**: pypdf text loses sub- and superscripts, so model formulas are checked for LaTeX syntax only, not for correctness.  
+**Verification**: ✅ `pytest` 34 passed (PDF + topic explainer), ✅ `mypy --strict` clean on the new module, ✅ `ruff` clean, ✅ `tsc --noEmit`, ✅ Playwright upload and board write-out with no page errors.
