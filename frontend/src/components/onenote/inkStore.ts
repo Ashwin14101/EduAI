@@ -88,6 +88,9 @@ export type InkAction =
   | { type: "add"; item: InkItem }
   | { type: "replaceItems"; items: InkItem[] }
   | { type: "select"; id: string | null }
+  | { type: "moveItem"; id: string; dx: number; dy: number }
+  | { type: "restyleItem"; id: string; patch: RestylePatch; scope: "pen" | "text" }
+  | { type: "deleteItem"; id: string }
   | { type: "deleteSelected" }
   | { type: "clearPage"; page: number }
   | { type: "undo" }
@@ -147,6 +150,18 @@ export function restyleItem(item: InkItem, patch: RestylePatch, scope: "pen" | "
   return item;
 }
 
+/** Change one item by id. If the function returns the same item, nothing is committed. */
+function mapItem(state: InkState, id: string, change: (item: InkItem) => InkItem): InkState {
+  let changed = false;
+  const items = state.items.map((item) => {
+    if (item.id !== id) return item;
+    const next = change(item);
+    if (next !== item) changed = true;
+    return next;
+  });
+  return changed ? commit(state, items) : state;
+}
+
 function restyleSelected(state: InkState, patch: RestylePatch, scope: "pen" | "text"): InkState {
   if (!state.selectedId) return state;
   const id = state.selectedId;
@@ -180,6 +195,14 @@ export function inkReducer(state: InkState, action: InkAction): InkState {
       return commit(state, action.items);
     case "select":
       return { ...state, selectedId: action.id };
+    case "moveItem":
+      return mapItem(state, action.id, (i) => moveItem(i, action.dx, action.dy));
+    case "restyleItem":
+      return mapItem(state, action.id, (i) => restyleItem(i, action.patch, action.scope));
+    case "deleteItem": {
+      if (!state.items.some((i) => i.id === action.id)) return state;
+      return commit(state, state.items.filter((i) => i.id !== action.id));
+    }
     case "deleteSelected": {
       if (!state.selectedId) return state;
       const id = state.selectedId;
@@ -250,6 +273,7 @@ export function eraseAt(items: InkItem[], x: number, y: number, radius: number):
 
 /** Move an item by (dx, dy) board units. */
 export function moveItem(item: InkItem, dx: number, dy: number): InkItem {
+  if (dx === 0 && dy === 0) return item;
   if (item.kind === "stroke") return { ...item, points: item.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
   if (item.kind === "shape") return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
   return { ...item, x: item.x + dx, y: item.y + dy };
