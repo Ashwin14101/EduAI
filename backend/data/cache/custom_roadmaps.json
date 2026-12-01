@@ -106,7 +106,7 @@
       10
     ],
     "source": "offline_fallback",
-    "load_ms": 82.684
+    "load_ms": 72.678
   },
   "llm_inference_engineer": {
     "subject": "llm_inference_engineer",
