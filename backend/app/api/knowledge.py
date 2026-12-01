@@ -16,6 +16,7 @@ from backend.app.core.llm_client import extract_json_object, post_omniroute_chat
 from backend.app.knowledge.compiler import (
     compile_uploaded_material,
     delete_all_packs,
+    extract_pdf_pages_to_acts,
     get_pack_by_id,
     list_packs,
     search_pack_chunks,
@@ -229,6 +230,37 @@ async def seed_roadmaps() -> dict[str, Any]:
     return await seed_roadmaps_to_db()
 
 
+@router.post("/materials/compile-pdf")
+async def compile_pdf_to_acts(
+    file: Annotated[UploadFile, File(...)],
+) -> dict[str, Any]:
+    """Upload PDF and compile to step-by-step Acts (one per page).
+
+    Returns list of Acts with beats (strokes, narration, pause markers).
+    Ready for board rendering with KaTeX math validation.
+    """
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files accepted")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file")
+
+    try:
+        acts = extract_pdf_pages_to_acts(content)
+        if not acts:
+            raise HTTPException(status_code=400, detail="No text extracted from PDF")
+
+        return {
+            "file": file.filename,
+            "acts_count": len(acts),
+            "acts": acts,
+            "ready_for_board": True,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"PDF compilation failed: {str(exc)}") from exc
+
+
 @router.post("/materials/ingest")
 async def ingest_material(
     file: Annotated[UploadFile, File(...)],
@@ -297,6 +329,35 @@ async def search_ingested_material(
         "pack_id": pack_id,
         "query": q,
         "results": results,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+@router.get("/materials/{pack_id}/acts")
+async def get_material_acts(pack_id: str) -> dict[str, Any]:
+    """Compile ConceptPack chunks into step-by-step whiteboard Acts and beats.
+
+    Transforms uploaded PDF/material sections into progressive board operations
+    and AI narration beats for immersive whiteboard teaching.
+    """
+    started = time.perf_counter()
+    pack = await get_pack_by_id(pack_id)
+    if pack is None:
+        raise HTTPException(status_code=404, detail=f"ConceptPack not found: {pack_id}")
+
+    chunks = pack.get("chunks", [])
+    if not chunks:
+        # Fallback if chunks are stored differently
+        chunks = [{"heading": pack.get("title", "Lecture"), "text": pack.get("summary", ""), "page": 1}]
+
+    from backend.app.knowledge.act_generator import generate_acts_from_chunks
+    acts = generate_acts_from_chunks(chunks)
+
+    return {
+        "pack_id": pack_id,
+        "title": pack.get("title", "Uploaded Material"),
+        "acts": acts,
+        "total_acts": len(acts),
         "latency_ms": round((time.perf_counter() - started) * 1000, 3),
     }
 

@@ -19,6 +19,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.concepts.dag_validator import validate_dag
+from backend.app.concepts.latex_validator import validate_and_sanitize_text
 from backend.app.core.cache import cache
 from backend.app.core.database import async_session_factory
 from backend.app.db.models import ConceptPackChunk, ConceptPackRecord
@@ -31,6 +32,114 @@ def _clean_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def extract_pdf_pages_to_acts(content: bytes) -> list[dict[str, Any]]:
+    """Extract PDF pages as individual Acts, each with step-by-step beats.
+
+    One page = one Act. Text split into sentences = individual beats with pause markers.
+    Returns list of Act objects ready for lecture conductor.
+    """
+    reader = PdfReader(io.BytesIO(content))
+    acts: list[dict[str, Any]] = []
+
+    for page_idx, page in enumerate(reader.pages, start=1):
+        raw_text = page.extract_text() or ""
+        cleaned = _clean_text(raw_text)
+
+        if not cleaned:
+            continue
+
+        # Extract heading (first line or use page number)
+        first_line = next(
+            (ln.strip() for ln in raw_text.splitlines() if ln.strip()),
+            f"Page {page_idx}"
+        )
+        heading = first_line[:100]
+
+        # Validate & sanitize LaTeX math in page text
+        validation = validate_and_sanitize_text(cleaned)
+        safe_text = validation["cleaned_text"]
+
+        # Split into sentences for step-by-step beats
+        sentences = re.split(r"(?<=[.!?])\s+", safe_text)
+        beats: list[dict[str, Any]] = []
+
+        # Beat 1: Title/Heading
+        beats.append({
+            "beat_number": 1,
+            "narration": f"Let's explore: {heading}",
+            "board_ops": [
+                {
+                    "op": "write",
+                    "id": f"title_p{page_idx}",
+                    "x": 100,
+                    "y": 100,
+                    "text": heading,
+                    "size": 32,
+                    "color": "#1e40af",
+                }
+            ],
+            "pause_after": True,
+        })
+
+        # Remaining beats: one per sentence
+        for sent_idx, sentence in enumerate(sentences[:8], start=2):  # Limit to 8 beats per page
+            if not sentence.strip():
+                continue
+
+            sentence = sentence.strip()
+            has_math = any(delim in sentence for delim in [r"\(", r"\[", "$"])
+
+            ops = []
+            y_pos = 180 + (sent_idx - 2) * 100
+
+            if has_math:
+                # Render as LaTeX inline
+                ops.append({
+                    "op": "latex",
+                    "id": f"math_p{page_idx}_s{sent_idx}",
+                    "x": 100,
+                    "y": y_pos,
+                    "latex": sentence[:200],
+                    "size": 22,
+                    "color": "#1e293b",
+                })
+            else:
+                # Regular text
+                ops.append({
+                    "op": "write",
+                    "id": f"text_p{page_idx}_s{sent_idx}",
+                    "x": 100,
+                    "y": y_pos,
+                    "text": sentence[:150],
+                    "size": 20,
+                    "color": "#1e293b",
+                })
+
+            beats.append({
+                "beat_number": sent_idx,
+                "narration": sentence[:300],
+                "board_ops": ops,
+                "pause_after": True,  # Pause after each beat for user control
+            })
+
+        # Create Act from page
+        act = {
+            "act_id": f"act_page_{page_idx}",
+            "act_number": page_idx,
+            "title": heading,
+            "page_citation": page_idx,
+            "focus_objective": f"Understand: {heading}",
+            "estimated_minutes": max(3, len(beats) // 2),
+            "recommended_canvas": "chalkboard",
+            "beats": beats,
+            "total_beats": len(beats),
+        }
+
+        acts.append(act)
+
+    return acts
+
+
 def generate_board_steps_from_chunk(
     chunk: dict[str, Any], chunk_index: int
 ) -> list[dict[str, Any]]:
@@ -41,7 +150,6 @@ def generate_board_steps_from_chunk(
     """
     text = chunk.get("text", "")
     heading = chunk.get("heading", "")
-    page = chunk.get("page", 1)
 
     steps: list[dict[str, Any]] = []
 
@@ -536,7 +644,7 @@ async def delete_all_packs() -> dict[str, Any]:
             result = await session.execute(delete(ConceptPackRecord))
             deleted_count = result.rowcount or 0
             await session.commit()
-    except (SQLAlchemyError, OSError, RuntimeError) as e:
+    except (SQLAlchemyError, OSError, RuntimeError):
         pass  # In-memory packs already cleared
 
     # Clear Tier 0 cache

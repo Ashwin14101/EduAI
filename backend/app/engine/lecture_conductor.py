@@ -34,36 +34,46 @@ def sanitize_latex_for_katex(latex_str: str) -> str:
 
     # Already escaped backslashes should not be double-escaped
     # Only escape single backslashes that aren't part of \\ or \\\\
-    s = latex_str.strip()
+    return latex_str.strip()
 
-    # Safe KaTeX functions we allow
-    safe_commands = {
-        "frac", "sqrt", "sum", "prod", "int", "lim", "sin", "cos", "tan",
-        "log", "ln", "exp", "partial", "nabla", "vec", "hat", "bar",
-        "alpha", "beta", "gamma", "delta", "epsilon", "theta", "pi", "sigma",
-        "mu", "nu", "lambda", "omega", "Sigma", "Omega", "Pi",
-        "left", "right", "Big", "big", "bigg", "Bigg",
-        "cdot", "times", "div", "pm", "mp", "approx", "leq", "geq",
-        "in", "notin", "subset", "supset", "cup", "cap", "emptyset",
-        "forall", "exists", "therefore", "because",
-        "mathbf", "mathit", "mathrm", "mathbb", "mathcal",
-    }
 
-    # Remove unsupported LaTeX commands (keep the content)
-    import re
-    # Pattern: \command followed by non-letters or {..}
-    def replace_unsupported(match):
-        cmd = match.group(1)
-        if cmd in safe_commands:
-            return match.group(0)  # Keep it
-        # Replace \unsupported with empty or the content if braced
-        content = match.group(2) or ""
-        return content
+def generate_step_beats_from_act(act: dict[str, Any], persona_slug: str = "intuition_storyteller") -> list[dict[str, Any]]:
+    """Convert Act beats into step-by-step board rendering sequence.
 
-    # Match \command{content} or \command
-    s = re.sub(r'\\(\w+)(\{[^}]*\})?', replace_unsupported, s)
+    Takes an Act (from PDF page) and expands each beat into a sequence of:
+    1. Board operations (strokes, text, formulas)
+    2. Narration (TTS text)
+    3. Pause marker (UI waits for user click or timer)
+    4. Next beat
 
-    return s
+    Returns list of BoardStep objects ready for frontend rendering.
+    """
+    board_steps: list[dict[str, Any]] = []
+    step_counter = 1
+
+    if not act.get("beats"):
+        return []
+
+    for beat in act["beats"]:
+        beat_num = beat.get("beat_number", 1)
+        narration = beat.get("narration", "")
+        ops = beat.get("board_ops", [])
+        pause_after = beat.get("pause_after", True)
+
+        # Create step for this beat
+        step = {
+            "step_number": step_counter,
+            "beat_number": beat_num,
+            "narration": narration[:300],  # Limit narration length
+            "ops": ops,
+            "pause_after_ms": 2000 if pause_after else 0,  # 2s pause by default
+            "require_user_click": pause_after,  # Wait for user to advance
+        }
+
+        board_steps.append(step)
+        step_counter += 1
+
+    return board_steps
 
 
 class CoursePlanRequest(BaseModel):

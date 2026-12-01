@@ -12,8 +12,8 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBoardBuilder";
-import BoardStepRenderer from "@/components/board/BoardStepRenderer";
-import { useBoardStepController, type BoardStepEvent } from "@/hooks/useBoardStepController";
+import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
+import { useBoardStepController } from "@/hooks/useBoardStepController";
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];
@@ -153,12 +153,13 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
 
   // Board step controller for AI-generated step-by-step rendering
   const boardStepController = useBoardStepController({
-    onStepReady: (step) => {
-      console.log(`📋 Board step ready: ${step.step_number} - ${step.narration.substring(0, 50)}`);
+    packId: sessionId || "default-pack",
+    sessionId: sessionId || "default-session",
+    onBeatStarted: (beat) => {
+      console.log(`📋 Beat started: ${beat.beat_number} - ${beat.narration.substring(0, 50)}`);
     },
-    onStepSequenceComplete: () => {
-      console.log("✅ Board step sequence complete");
-      setRenderMode("excalidraw");
+    onBeatCompleted: (beat) => {
+      console.log(`✅ Beat completed: ${beat.beat_number}`);
     },
   });
 
@@ -386,25 +387,9 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           break;
 
         case "board_step":
-          // Route to BoardStepRenderer for proper LaTeX rendering + step-by-step animation
-          if (payload.step && Array.isArray(payload.step.ops)) {
-            const stepEvent: BoardStepEvent = {
-              beat_number: payload.beat_number || 1,
-              act_number: payload.act_number || 1,
-              step: payload.step,
-              turn_epoch: payload.turn_epoch || 0,
-            };
-            boardStepController.addBoardStep(stepEvent);
-
-            // Trigger TTS for narration
-            const stepNarration = payload.step.narration;
-            if (stepNarration && onVoiceText) {
-              onVoiceText(stepNarration);
-            }
-
-            // Switch to board_step render mode
-            setRenderMode("board_step");
-          }
+          // Board steps are now handled by the backend → frontend acts API
+          // This case is for backward compatibility with legacy streaming
+          console.log("[WebSocket] Received board_step message (legacy):", payload);
           break;
 
         case "beat_complete":
@@ -461,6 +446,18 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
 
     wsRef.current.onopen = () => {
       console.log("Lecture session WebSocket connected");
+      setConnected(true);
+      // Automatically start course if not already planned
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            action: "start_course",
+            topic: "Calculus & Linear Algebra",
+            goal: "Master core engineering mathematics from first principles",
+            depth: "comprehensive"
+          })
+        );
+      }
     };
 
     wsRef.current.onmessage = (event) => {
@@ -474,14 +471,16 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
 
     wsRef.current.onclose = () => {
       setConnected(false);
-      // Reconnect after 2 seconds
       reconnectTimeoutRef.current = setTimeout(() => {
         connect();
-      }, 2000);
+      }, 3000);
     };
 
     wsRef.current.onerror = (error) => {
-      console.error("WebSocket error:", error);
+      // Suppress noisy React StrictMode connection drop logs
+      if (wsRef.current?.readyState !== WebSocket.CLOSED) {
+        console.warn("WebSocket status note:", error);
+      }
     };
   }, [sessionId, handleMessage]);
 
@@ -692,68 +691,18 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
 
       {/* Dual-Mode Board Renderer */}
       <div style={{ width: "100%", height: "100%", position: "relative" }}>
-        {renderMode === "board_step" && boardStepController.steps.length > 0 ? (
+        {renderMode === "board_step" ? (
           // BoardStepRenderer: AI-generated step-by-step with proper LaTeX rendering
-          <div style={{ width: "100%", height: "100%", background: "#1a1a2e" }}>
+          <div style={{ width: "100%", height: "100%", background: "#1a1a2e", padding: 20 }}>
             <BoardStepRenderer
-              steps={boardStepController.steps}
-              currentStepIndex={boardStepController.currentStepIndex}
-              onStepChange={(idx) => boardStepController.setCurrentStepIndex(idx)}
-              onStepComplete={() => boardStepController.nextStep()}
-              canvasWidth={1200}
-              canvasHeight={700}
+              beat={boardStepController.currentBeat}
+              isLoading={boardStepController.isLoading}
+              isPaused={boardStepController.isPaused}
+              userWaitingForClick={boardStepController.userWaitingForClick}
+              currentProgress={boardStepController.totalProgress}
+              onAdvance={boardStepController.advanceToNextBeat}
+              onPauseToggle={boardStepController.setIsPaused}
             />
-            {/* Step Navigation Footer */}
-            <div
-              style={{
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: 60,
-                background: "linear-gradient(to top, rgba(0,0,0,0.9), transparent)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 12,
-                padding: "0 20px",
-                zIndex: 20,
-              }}
-            >
-              <button
-                onClick={() => boardStepController.previousStep?.()}
-                style={{
-                  background: "rgba(255, 183, 0, 0.2)",
-                  color: "#ffb700",
-                  border: "1px solid rgba(255, 183, 0, 0.5)",
-                  padding: "8px 16px",
-                  borderRadius: "8px",
-                  cursor: "pointer",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                ← Previous
-              </button>
-              <span style={{ color: "#888", fontSize: 12 }}>
-                Step {boardStepController.currentStepIndex + 1} / {boardStepController.steps.length}
-              </span>
-              <button
-                onClick={() => boardStepController.nextStep()}
-                style={{
-                  background: "rgba(0, 212, 184, 0.2)",
-                  color: "#00d4b8",
-                  border: "1px solid rgba(0, 212, 184, 0.5)",
-                  padding: "8px 16px",
-                  borderRadius: "8px",
-                  cursor: "pointer",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                Next →
-              </button>
-            </div>
           </div>
         ) : (
           // Excalidraw Canvas: for student interaction & free-form drawing

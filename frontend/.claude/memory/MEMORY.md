@@ -1,4 +1,17 @@
 ## Session Edits
+- **Tested** `rtk tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:27)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:27
+- **Tested** `rtk tsc --noEmit 2>&1 | head -30` →  (2026-12-01 12:27)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:26
+- **Edited** `src/hooks/useBoardStepController.ts` at 2026-12-01 12:26
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:26)
+- **Tested** `rtk tsc --noEmit 2>&1 | head -40` →  (2026-12-01 12:24)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/api/knowledge.py` at 2026-12-01 12:24
+- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:24
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/engine/lecture_conductor.py` at 2026-12-01 12:23
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/knowledge/compiler.py` at 2026-12-01 12:23
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/concepts/latex_validator.py` at 2026-12-01 12:23
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 12:22)
 - **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:17)
 - **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/knowledge/compiler.py` at 2026-12-01 12:15
 - **Tested** `rtk tsc --noEmit 2>&1` →  (2026-12-01 12:14)
@@ -6,16 +19,3 @@
 - **Edited** `src/hooks/useBoardStepController.ts` at 2026-12-01 12:14
 - **Edited** `src/hooks/useReadyPlayerMeAvatar.ts` at 2026-12-01 12:13
 - **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:13
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:12)
-- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:11
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 12:11)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 12:10)
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/LEARNING_LOG.md` at 2026-12-01 12:09
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 12:09)
-- **Tested** `rtk tsc --noEmit 2>&1` →  (2026-12-01 12:08)
-- **Edited** `src/hooks/useBoardStepController.ts` at 2026-12-01 12:08
-- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:07
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | grep -i "err` →  (2026-12-01 12:06)
-- **Tested** `npx tsc --noEmit 2>&1 | head -30` →  (2026-12-01 12:06)
-- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:05
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | grep -i "use` →  (2026-12-01 11:59)

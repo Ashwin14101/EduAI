@@ -1,21 +1,21 @@
 ## Session Edits
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk ruff check app/ 2>&1 | head -20` →  (2026-12-01 12:27)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:26
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 12:26
+- **Tested** `rtk pytest tests/test_board_and_personalization.py 2>&1` →  (2026-12-01 12:26)
+- **Tested** `rtk ruff check app/knowledge/act_generator.py app/api/knowledge.py 2>&1` →  (2026-12-01 12:26)
+- **Edited** `app/api/knowledge.py` at 2026-12-01 12:26
+- **Edited** `app/knowledge/act_generator.py` at 2026-12-01 12:25
+- **Tested** `rtk ruff check app/knowledge/compiler.py app/engine/lecture_conductor.py app/concepts/latex_validato` →  (2026-12-01 12:25)
+- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 12:25
+- **Edited** `app/concepts/latex_validator.py` at 2026-12-01 12:25
+- **Edited** `app/knowledge/compiler.py` at 2026-12-01 12:25
+- **Edited** `app/knowledge/compiler.py` at 2026-12-01 12:24
+- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 12:24
+- **Edited** `app/concepts/latex_validator.py` at 2026-12-01 12:24
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk ruff check app/knowledge/compiler` →  (2026-12-01 12:24)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:22
 - **Tested** `rtk pytest tests/ -x 2>&1 | head -100` →  (2026-12-01 12:16)
 - **Edited** `app/api/knowledge.py` at 2026-12-01 12:16
 - **Edited** `app/api/knowledge.py` at 2026-12-01 12:15
 - **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -30` →  (2026-12-01 12:11)
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 12:11
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 12:10
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/LEARNING_LOG.md` at 2026-12-01 12:10
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:10)
-- **Tested** `rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:09)
-- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 12:08
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:08)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:06)
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 11:58
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | head -60` →  (2026-12-01 11:58)
-- **Tested** `rtk pytest tests/test_board_and_personalization.py -v 2>&1 | head -60` →  (2026-12-01 11:55)
-- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 11:55
-- **Edited** `app/api/knowledge.py` at 2026-12-01 11:50
-- **Edited** `app/api/knowledge.py` at 2026-12-01 11:49
-- **Edited** `app/knowledge/compiler.py` at 2026-12-01 11:49
-- **Installed** `python -m pip install -q -r <(echo "fastapi>=0.100.0
