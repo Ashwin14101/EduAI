@@ -14,6 +14,7 @@ import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBoardBuilder";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { useBoardStepController } from "@/hooks/useBoardStepController";
+import { ThreeHumanHost } from "@/components/interview/LiveAvatarCall";
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];
@@ -147,13 +148,15 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
     beat: 0,
     totalActs: 0,
   });
+  const mouthEnergyRef = useRef<number>(0.6);
+  const [isAiSpeaking, setIsAiSpeaking] = useState<boolean>(true);
   const [lastAckedSeq, setLastAckedSeq] = useState(0);
   const [showStartModal, setShowStartModal] = useState(false);
   const [renderMode, setRenderMode] = useState<"board_step" | "excalidraw">("board_step");
 
   // Board step controller for AI-generated step-by-step rendering
   const boardStepController = useBoardStepController({
-    packId: sessionId || "default-pack",
+    packId: activePackId || sessionId || "default-pack",
     sessionId: sessionId || "default-session",
     onBeatStarted: (beat) => {
       console.log(`📋 Beat started: ${beat.beat_number} - ${beat.narration.substring(0, 50)}`);
@@ -742,6 +745,34 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           </React.Suspense>
         )}
       </div>
+
+      {/* 3D Avatar Persona Educator Floating PiP Widget */}
+      {lectureState.active && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 20,
+            right: 20,
+            width: 240,
+            height: 320,
+            background: "rgba(0,0,0,0.85)",
+            border: "2px solid #00d4b8",
+            borderRadius: "16px",
+            overflow: "hidden",
+            boxShadow: "0 8px 32px rgba(0, 212, 184, 0.3)",
+            zIndex: 25,
+            pointerEvents: "auto",
+            backdropFilter: "blur(12px)",
+          }}
+        >
+          <ThreeHumanHost
+            mouthEnergyRef={mouthEnergyRef}
+            isSpeaking={isAiSpeaking}
+            isListening={false}
+            seed={personaSlug || "default_educator"}
+          />
+        </div>
+      )}
 
       {/* Start Live Session Quick Trigger Pill on Chalkboard */}
       {!lectureState.active && connected && !showStartModal && (

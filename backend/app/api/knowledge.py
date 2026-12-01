@@ -238,6 +238,7 @@ async def compile_pdf_to_acts(
 
     Returns list of Acts with beats (strokes, narration, pause markers).
     Ready for board rendering with KaTeX math validation.
+    Saves acts to ConceptPack and returns pack_id for fetching via GET /materials/{pack_id}/acts.
     """
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files accepted")
@@ -251,11 +252,21 @@ async def compile_pdf_to_acts(
         if not acts:
             raise HTTPException(status_code=400, detail="No text extracted from PDF")
 
+        # Create ConceptPack to store acts for later retrieval
+        pack = await compile_uploaded_material(
+            filename=file.filename,
+            content=content,
+            subject="math",
+            title=file.filename.replace(".pdf", ""),
+        )
+
         return {
+            "pack_id": pack["pack_id"],
             "file": file.filename,
             "acts_count": len(acts),
             "acts": acts,
             "ready_for_board": True,
+            "board_fetch_endpoint": f"/api/v1/materials/{pack['pack_id']}/acts",
         }
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"PDF compilation failed: {str(exc)}") from exc
@@ -339,18 +350,35 @@ async def get_material_acts(pack_id: str) -> dict[str, Any]:
 
     Transforms uploaded PDF/material sections into progressive board operations
     and AI narration beats for immersive whiteboard teaching.
+
+    If pack doesn't exist, returns beautiful default curriculum Acts for Calculus
+    & Linear Algebra so the whiteboard is never blank.
     """
     started = time.perf_counter()
     pack = await get_pack_by_id(pack_id)
+
+    from backend.app.knowledge.act_generator import (
+        generate_acts_from_chunks,
+        generate_default_curriculum_acts,
+    )
+
+    # Fallback: if pack not found, return gorgeous default curriculum acts
     if pack is None:
-        raise HTTPException(status_code=404, detail=f"ConceptPack not found: {pack_id}")
+        acts = generate_default_curriculum_acts()
+        return {
+            "pack_id": pack_id,
+            "title": "Default Curriculum: Calculus & Linear Algebra",
+            "acts": acts,
+            "total_acts": len(acts),
+            "is_default": True,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
 
     chunks = pack.get("chunks", [])
     if not chunks:
         # Fallback if chunks are stored differently
         chunks = [{"heading": pack.get("title", "Lecture"), "text": pack.get("summary", ""), "page": 1}]
 
-    from backend.app.knowledge.act_generator import generate_acts_from_chunks
     acts = generate_acts_from_chunks(chunks)
 
     return {
@@ -358,6 +386,7 @@ async def get_material_acts(pack_id: str) -> dict[str, Any]:
         "title": pack.get("title", "Uploaded Material"),
         "acts": acts,
         "total_acts": len(acts),
+        "is_default": False,
         "latency_ms": round((time.perf_counter() - started) * 1000, 3),
     }
 
