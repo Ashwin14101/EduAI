@@ -1,0 +1,80 @@
+/**
+ * OneNotePageList: the notebook's page list down the left side.
+ *
+ * Each page is one lesson step (or one line of working in maths mode). The selected page has
+ * OneNote's purple marker. Clicking a page moves the board to it: pages already written stay on
+ * the board, and jumping back simply shows the earlier board in full.
+ */
+
+import React from "react";
+
+export interface OneNotePage {
+  title: string;
+  note?: string;
+}
+
+export interface OneNotePageListProps {
+  pages: OneNotePage[];
+  selected: number;
+  onSelect: (index: number) => void;
+  label: string;
+}
+
+const ACCENT = "#7719aa";
+
+export function OneNotePageList({ pages, selected, onSelect, label }: OneNotePageListProps) {
+  return (
+    <nav aria-label={label} style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%", background: "#faf9f8" }}>
+      <div
+        style={{
+          fontSize: "12px",
+          fontWeight: 600,
+          color: "#323130",
+          padding: "10px 12px 8px",
+          borderBottom: "1px solid #d2d0ce",
+          textTransform: "uppercase",
+          letterSpacing: "0.04em",
+        }}
+      >
+        {label}
+      </div>
+      <ol style={{ listStyle: "none", margin: 0, padding: "6px 0", overflowY: "auto", flex: 1 }}>
+        {pages.map((page, i) => {
+          const active = i === selected;
+          return (
+            <li key={`${i}-${page.title}`}>
+              <button
+                type="button"
+                aria-current={active ? "step" : undefined}
+                onClick={() => onSelect(i)}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  gap: "8px",
+                  alignItems: "flex-start",
+                  textAlign: "left",
+                  padding: "7px 10px 7px 12px",
+                  border: "none",
+                  borderLeft: active ? `3px solid ${ACCENT}` : "3px solid transparent",
+                  background: active ? "#ffffff" : "transparent",
+                  cursor: "pointer",
+                  color: "#201f1e",
+                  fontSize: "13px",
+                  lineHeight: 1.3,
+                }}
+              >
+                <span style={{ minWidth: "22px", color: active ? ACCENT : "#605e5c", fontWeight: 600 }}>{i + 1}</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
+                  <span style={{ fontWeight: active ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {page.title || `Page ${i + 1}`}
+                  </span>
+                  {page.note ? <span style={{ fontSize: "11px", color: "#605e5c" }}>{page.note}</span> : null}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}

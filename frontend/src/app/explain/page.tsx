@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { FastForward, FileText, PenTool, RotateCcw, Send, Sigma } from "lucide-react";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { HandLine, HandMathBoard } from "@/components/board/HandMathBoard";
-import { InkLayer } from "@/components/board/InkLayer";
+import { OneNoteBoard } from "@/components/onenote/OneNoteBoard";
 import type { Beat } from "@/hooks/useBoardStepController";
 import { CheckStatus, ExplainLevel, Explanation, MathSolution, explainOnBoard, explainPdf, solveMath } from "@/lib/explainApi";
 import { MentorHeader, StatusMessage, inputStyle, labelStyle, pageStyle } from "@/components/mentor/MentorUi";
@@ -90,6 +90,13 @@ export default function ExplainPage() {
   const topicItems = useMemo(() => (lesson ? topicBeats(lesson) : []), [lesson]);
   const math = useMemo(() => (solution ? mathLines(solution) : null), [solution]);
   const current = !solution && topicItems[index] ? topicItems[index] : null;
+  // The steps written so far, for the board and the page list.
+  const topicHistory = useMemo(() => topicItems.slice(0, index + 1), [topicItems, index]);
+  const topicPages = useMemo(() => topicItems.map((b, i) => ({ title: b.title || `Step ${i + 1}` })), [topicItems]);
+  const mathPages = useMemo(
+    () => (math ? math.lines.map((_, i) => ({ title: `Line ${i + 1}`, note: (math.notes[i] || "").slice(0, 60) })) : []),
+    [math]
+  );
   const title = solution?.title ?? lesson?.title ?? "";
 
   const switchMode = (next: Mode) => {
@@ -296,9 +303,9 @@ export default function ExplainPage() {
 
           {solution && math ? (
             <>
-              <InkLayer key={runId}>
+              <OneNoteBoard key={runId} pages={mathPages} selected={index} onSelect={setIndex} pagesLabel="Working">
                 <HandMathBoard lines={math.lines} index={index} />
-              </InkLayer>
+              </OneNoteBoard>
               <div className="card" style={{ padding: "0.9rem 1.1rem", marginTop: "0.75rem", color: "var(--fg)" }} aria-live="polite">
                 {finished
                   ? "Done: the question is solved and every line is on the board."
@@ -306,8 +313,10 @@ export default function ExplainPage() {
               </div>
             </>
           ) : (
-            <InkLayer key={runId}>
+            <OneNoteBoard key={runId} pages={topicPages} selected={index} onSelect={setIndex} pagesLabel="Steps">
               <BoardStepRenderer
+                embedded
+                history={topicHistory}
                 beat={current}
                 isLoading={false}
                 isPaused={paused}
@@ -316,7 +325,7 @@ export default function ExplainPage() {
                 onAdvance={() => setIndex((i) => Math.min(i + 1, topicItems.length))}
                 onPauseToggle={setPaused}
               />
-            </InkLayer>
+            </OneNoteBoard>
           )}
         </section>
       ) : (
