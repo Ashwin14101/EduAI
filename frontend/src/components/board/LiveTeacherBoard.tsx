@@ -157,11 +157,38 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   const [showStartModal, setShowStartModal] = useState(false);
   const [renderMode, setRenderMode] = useState<"board_step" | "excalidraw">("board_step");
 
+  // Lesson lines from the tutor become board acts, so the step board shows THIS lesson.
+  // Without lines (or an uploaded pack) the controller stays idle instead of loading a default course.
+  const lessonActs = useMemo<Act[]>(() => {
+    const lessonLines: any[] = (lesson?.lines as any[]) ?? [];
+    if (lessonLines.length === 0) return [];
+    return [
+      {
+        act_number: 1,
+        title: lesson?.title || lesson?.topic || "Lesson",
+        beats: lessonLines.map((line: any, i: number) => ({
+          beat_number: i + 1,
+          title: "",
+          narration: String(line.spoken_line || line.what_is_what || line.content || ""),
+          ops: [
+            ...(line.content ? [{ op: "write", id: `l${i}-text`, x: 0, y: 0, text: String(line.content) }] : []),
+            ...(line.board_latex ? [{ op: "latex", id: `l${i}-latex`, x: 0, y: 0, latex: String(line.board_latex) }] : []),
+          ],
+          pause_after: true,
+          math_validated: true,
+        })),
+        page: 1,
+        source_file: "lecture",
+        total_beats: lessonLines.length,
+      } as Act,
+    ];
+  }, [lesson]);
+
   // Board step controller for AI-generated step-by-step rendering
   const boardStepController = useBoardStepController({
-    packId: activePackId || sessionId || "default-pack",
+    packId: activePackId || "",
     sessionId: sessionId || "default-session",
-    initialActs,
+    initialActs: initialActs ?? (lessonActs.length > 0 ? lessonActs : undefined),
     onBeatStarted: (beat) => {
       console.log(`📋 Beat started: ${beat.beat_number} - ${beat.narration.substring(0, 50)}`);
     },
@@ -460,7 +487,7 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
         wsRef.current.send(
           JSON.stringify({
             action: "start_course",
-            topic: "Calculus & Linear Algebra",
+            topic: lesson?.title || lesson?.topic || "Calculus & Linear Algebra",
             goal: "Master core engineering mathematics from first principles",
             depth: "comprehensive"
           })

@@ -121,7 +121,7 @@ export function ThreeHumanHost({
     const width = container.clientWidth || 640;
     const height = container.clientHeight || 480;
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
-    camera.position.set(0, 0.22, 3.25);
+    camera.position.set(0, 0.18, 2.35);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -191,7 +191,7 @@ export function ThreeHumanHost({
     headGroup.add(cranium);
 
     const hairCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.388, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(0.388, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.46),
       hairMat
     );
     hairCap.scale.set(0.9, 1.04, 0.96);
@@ -201,7 +201,7 @@ export function ThreeHumanHost({
 
     // Nose
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.14, 16), skinMat);
-    nose.position.set(0, 0.01, 0.36);
+    nose.position.set(0, -0.06, 0.36);
     nose.rotation.x = 0.35;
     headGroup.add(nose);
 
@@ -247,16 +247,17 @@ export function ThreeHumanHost({
     headGroup.add(leftLensFrame, rightLensFrame, glassBridge);
 
     // Upper lip + movable jaw/lower lip
-    const upperLip = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 10, 24, Math.PI), lipMat);
-    upperLip.position.set(0, -0.11, 0.33);
-    upperLip.rotation.z = Math.PI;
+    // Lips are flattened ellipsoids, not rings: rings overlapped into a closed "O" shape.
+    const upperLip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 12), lipMat);
+    upperLip.scale.set(1.7, 0.3, 0.55);
+    upperLip.position.set(0, -0.2, 0.33);
     headGroup.add(upperLip);
 
     const jawGroup = new THREE.Group();
-    jawGroup.position.set(0, -0.11, 0.33);
-    const lowerLip = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.014, 10, 24, Math.PI), lipMat);
-    lowerLip.rotation.z = Math.PI;
-    lowerLip.rotation.x = Math.PI;
+    jawGroup.position.set(0, -0.2, 0.33);
+    const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 12), lipMat);
+    lowerLip.scale.set(1.6, 0.28, 0.55);
+    lowerLip.position.set(0, -0.035, 0);
     jawGroup.add(lowerLip);
     headGroup.add(jawGroup);
 
@@ -306,7 +307,7 @@ export function ThreeHumanHost({
       // Lipsync jaw openness
       const targetMouth = speakingRef.current ? mouthEnergyRef.current : 0.02;
       smoothedMouth = THREE.MathUtils.lerp(smoothedMouth, targetMouth, 0.38);
-      jawGroup.position.y = -0.112 - smoothedMouth * 0.055;
+      jawGroup.position.y = -0.2 - smoothedMouth * 0.055;
       jawGroup.scale.x = 1 - smoothedMouth * 0.14;
       leftBrow.position.y = 0.16 + smoothedMouth * 0.012;
       rightBrow.position.y = 0.16 + smoothedMouth * 0.012;
