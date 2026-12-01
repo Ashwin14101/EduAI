@@ -14,38 +14,60 @@ from pydantic import BaseModel, Field
 
 from backend.app.concepts.latex_validator import validate_latex_math
 from backend.app.explainer.explain import Level
-from backend.app.mathsolver.checker import check_equivalent
+from backend.app.mathsolver.checker import check_equivalent, sample_graph
 
 MIN_STEPS = 2
 MAX_STEPS = 10
-MAX_NOTE_CHARS = 220
+MAX_NOTE_CHARS = 120
 
 CheckStatus = Literal["start", "verified", "mismatch", "unverified"]
 
-SYSTEM_PROMPT = """You are a maths teacher solving a problem step by step on a whiteboard.
+SYSTEM_PROMPT = """You are a maths teacher writing on a small whiteboard. Solve the problem
+yourself, in your own words. Do not copy the question.
 
 Reply with ONLY a JSON object, no prose before or after it:
 {
-  "title": "short title of the problem",
+  "title": "2 to 4 words",
   "steps": [
-    {"latex": "one equation or expression in LaTeX, no $ signs", "note": "what this step does, in plain words"}
+    {
+      "latex": "short equation in LaTeX, no $ signs, under 40 characters, or empty",
+      "text": "your own short reasoning in plain words, under 60 characters, used when latex is empty",
+      "op": "the rule used, under 18 characters, e.g. -3 both sides, differentiate",
+      "note": "under 10 words"
+    }
   ],
-  "final_answer_latex": "the final answer in LaTeX, e.g. x=4"
+  "final_answer_latex": "the answer in LaTeX, or empty",
+  "plot": null
 }
 
 Rules:
-- The first step is the problem exactly as written.
-- Each step is ONE equation or expression, written in LaTeX only (no words inside latex).
-- Each step follows from the step before it by one algebra or calculus rule.
-- Use 3 to 10 steps. Keep notes short (under 20 words).
+- At most 6 steps. Be compact: the whole working must fit on one small board.
+- Do not repeat the question. Start from it in your own shorthand, for example "x^2-5x+6=0".
+- Each step follows from the previous one by ONE rule, named in "op".
+- Always finish with the answer or conclusion.
+- For proofs, write each line in "text" and leave "latex" empty.
+- Use "plot" ONLY when asked to sketch or graph y against x:
+  {"expression_latex": "x^{2}-4x", "x_min": -2, "x_max": 6, "label": "y=x^2-4x"}. Otherwise null.
 - Escape backslashes in JSON. Keep the JSON valid."""
 
 
 class MathStep(BaseModel):
-    latex: str = Field(min_length=1, max_length=300)
+    latex: str = Field(default="", max_length=300)
+    text: str = Field(default="", max_length=200)
+    op: str = Field(default="", max_length=40)
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     check: CheckStatus = "start"
     check_detail: str | None = None
+
+
+class PlotOut(BaseModel):
+    label: str = ""
+    expression_latex: str
+    x_min: float
+    x_max: float
+    y_min: float = 0.0
+    y_max: float = 1.0
+    points: list[list[float]] = Field(default_factory=list)
 
 
 class MathSolution(BaseModel):
@@ -57,6 +79,7 @@ class MathSolution(BaseModel):
     final_check: CheckStatus = "unverified"
     verified_count: int = 0
     total_checks: int = 0
+    plot: PlotOut | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -84,10 +107,12 @@ def parse_solution(raw: dict[str, Any], problem: str, level: Level) -> MathSolut
         if not isinstance(item, dict):
             continue
         latex = _clean_latex(item.get("latex"))
-        if latex is None:
-            steps.append(MathStep(latex="\\text{(unreadable step)}", note=_clean(item.get("note"), MAX_NOTE_CHARS), check="unverified", check_detail="this step could not be read"))
+        text = _clean(item.get("text"), 200)
+        note = _clean(item.get("note"), MAX_NOTE_CHARS)
+        if latex is None and not text:
+            steps.append(MathStep(latex="\\text{(unreadable step)}", note=note, check="unverified", check_detail="this step could not be read"))
             continue
-        steps.append(MathStep(latex=latex, note=_clean(item.get("note"), MAX_NOTE_CHARS)))
+        steps.append(MathStep(latex=latex or "", text=text, op=_clean(item.get("op"), 40), note=note))
         if len(steps) == MAX_STEPS:
             break
 
@@ -96,7 +121,23 @@ def parse_solution(raw: dict[str, Any], problem: str, level: Level) -> MathSolut
 
     final_latex = _clean_latex(raw.get("final_answer_latex")) or ""
     title = _clean(raw.get("title"), 120) or _clean(problem, 120)
-    return MathSolution(title=title, problem=problem, level=level, steps=steps, final_answer_latex=final_latex)
+    plot = _parse_plot(raw.get("plot"))
+    return MathSolution(title=title, problem=problem, level=level, steps=steps, final_answer_latex=final_latex, plot=plot)
+
+
+def _parse_plot(value: Any) -> PlotOut | None:
+    """Keep a plot request only if its expression and x range are usable."""
+    if not isinstance(value, dict):
+        return None
+    expression = _clean_latex(value.get("expression_latex"))
+    try:
+        x_min = float(value.get("x_min"))
+        x_max = float(value.get("x_max"))
+    except (TypeError, ValueError):
+        return None
+    if expression is None or not (x_min < x_max) or (x_max - x_min) > 1000:
+        return None
+    return PlotOut(label=_clean(value.get("label"), 60), expression_latex=expression, x_min=x_min, x_max=x_max)
 
 
 def _status(result: dict[str, Any]) -> tuple[CheckStatus, str | None]:
@@ -107,12 +148,17 @@ def _status(result: dict[str, Any]) -> tuple[CheckStatus, str | None]:
     return "unverified", result.get("error") or "could not be checked"
 
 
+async def _check_pair(first: MathStep, second: MathStep) -> dict[str, Any]:
+    """Machine-check two lines only when both are equations; written reasoning is not checked."""
+    if not first.latex or not second.latex:
+        return {"same": None, "error": "a written reasoning step: not machine-checked"}
+    return await check_equivalent(first.latex, second.latex)
+
+
 async def verify_chain(solution: MathSolution) -> MathSolution:
     """Check each step against the previous one, and the last step against the final answer."""
     steps = solution.steps
-    pair_results = await asyncio.gather(
-        *[check_equivalent(steps[i - 1].latex, steps[i].latex) for i in range(1, len(steps))]
-    )
+    pair_results = await asyncio.gather(*[_check_pair(steps[i - 1], steps[i]) for i in range(1, len(steps))])
     total = 0
     verified = 0
     for i, result in enumerate(pair_results, start=1):
@@ -122,7 +168,7 @@ async def verify_chain(solution: MathSolution) -> MathSolution:
         total += 1
         verified += 1 if status == "verified" else 0
 
-    if solution.final_answer_latex:
+    if solution.final_answer_latex and steps[-1].latex:
         final_result = await check_equivalent(steps[-1].latex, solution.final_answer_latex)
         solution.final_check, _ = _status(final_result)
         total += 1
@@ -132,6 +178,19 @@ async def verify_chain(solution: MathSolution) -> MathSolution:
 
     solution.verified_count = verified
     solution.total_checks = total
+
+    if solution.plot is not None:
+        sampled = await sample_graph(solution.plot.expression_latex, solution.plot.x_min, solution.plot.x_max)
+        points = sampled["points"]
+        if points:
+            solution.plot.points = points
+            ys = [p[1] for p in points]
+            low, high = min(ys), max(ys)
+            pad = max(1.0, (high - low) * 0.12)
+            solution.plot.y_min = round(low - pad, 3)
+            solution.plot.y_max = round(high + pad, 3)
+        else:
+            solution.plot = None
     return solution
 
 

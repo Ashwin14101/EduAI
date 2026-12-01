@@ -40,6 +40,8 @@ export type CheckStatus = "start" | "verified" | "mismatch" | "unverified";
 
 export interface MathStep {
   latex: string;
+  text: string;
+  op: string;
   note: string;
   check: CheckStatus;
   check_detail: string | null;
@@ -54,6 +56,17 @@ export interface MathSolution {
   final_check: CheckStatus;
   verified_count: number;
   total_checks: number;
+  plot: PlotOut | null;
+}
+
+export interface PlotOut {
+  label: string;
+  expression_latex: string;
+  x_min: number;
+  x_max: number;
+  y_min: number;
+  y_max: number;
+  points: number[][];
 }
 
 export async function solveMath(problem: string, level: ExplainLevel): Promise<MathSolution> {

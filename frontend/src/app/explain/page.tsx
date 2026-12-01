@@ -1,27 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { PenTool, RotateCcw, Send, Sigma } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { PenTool, RotateCcw, Send, Sigma, FastForward } from "lucide-react";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
+import { HandLine, HandMathBoard } from "@/components/board/HandMathBoard";
 import type { Beat } from "@/hooks/useBoardStepController";
-import {
-  CheckStatus,
-  ExplainLevel,
-  Explanation,
-  MathSolution,
-  explainOnBoard,
-  solveMath,
-} from "@/lib/explainApi";
+import { CheckStatus, ExplainLevel, Explanation, MathSolution, explainOnBoard, solveMath } from "@/lib/explainApi";
 import { MentorHeader, StatusMessage, inputStyle, labelStyle, pageStyle } from "@/components/mentor/MentorUi";
 
 type Mode = "topic" | "math";
 
+const AUTO_WRITE_MS = 3000;
 const TOPIC_EXAMPLES = ["photosynthesis", "supply and demand", "the French Revolution", "recursion in Python", "Newton's second law"];
-const MATH_EXAMPLES = ["solve 2x + 3 = 11", "differentiate x^2 sin(x)", "expand (x + 1)^2", "solve x^2 - 5x + 6 = 0"];
-
-const GREEN = "#0f766e";
-const RED = "#b91c1c";
-const GREY = "#475569";
+const MATH_EXAMPLES = ["solve 2x + 3 = 11", "solve x^2 - 5x + 6 = 0", "differentiate x^2 sin(x)", "expand (x + 1)^2", "sketch y = x^2 - 4x"];
 
 /** Turn an explanation into beats: one beat per step, with its writes and formulas. */
 function topicBeats(lesson: Explanation): Beat[] {
@@ -38,49 +29,35 @@ function topicBeats(lesson: Explanation): Beat[] {
   })) as unknown as Beat[];
 }
 
-function checkLine(status: CheckStatus, detail: string | null, first: boolean): { text: string; color: string } {
-  if (first || status === "start") return { text: "Given: the problem as written", color: GREY };
-  if (status === "verified") return { text: "✓ Checked: this follows from the step before", color: GREEN };
-  if (status === "mismatch") return { text: `✗ Does not follow from the step before${detail ? ` (${detail})` : ""}`, color: RED };
-  return { text: "? Could not check this step automatically", color: GREY };
-}
-
-/** Turn a checked maths solution into beats: formula, note, and the check result for each step. */
-function mathBeats(solution: MathSolution): Beat[] {
-  const beats = solution.steps.map((step, i) => {
-    const line = checkLine(step.check, step.check_detail, i === 0);
-    return {
-      beat_number: i + 1,
-      title: step.note || `Step ${i + 1}`,
-      narration: step.note || "",
-      ops: [
-        { op: "latex", id: `m${i}-l`, x: 0, y: 0, latex: step.latex },
-        { op: "write", id: `m${i}-w`, x: 0, y: 0, text: line.text, color: line.color },
-      ],
-      pause_after: true,
-      math_validated: true,
-    };
-  });
-  if (solution.final_answer_latex) {
-    const finalLine =
-      solution.final_check === "verified"
-        ? { text: "✓ Checked against the last step", color: GREEN }
-        : solution.final_check === "mismatch"
-          ? { text: "✗ The final answer does not match the last step", color: RED }
-          : { text: "? Could not check the final answer automatically", color: GREY };
-    beats.push({
-      beat_number: beats.length + 1,
-      title: "Final answer",
-      narration: "",
-      ops: [
-        { op: "latex", id: "final-l", x: 0, y: 0, latex: solution.final_answer_latex },
-        { op: "write", id: "final-w", x: 0, y: 0, text: finalLine.text, color: finalLine.color },
-      ],
-      pause_after: true,
-      math_validated: true,
+/** The working as lines on the pencil board, with the plot and the answer in order. */
+function mathLines(solution: MathSolution): { lines: HandLine[]; notes: string[] } {
+  const lines: HandLine[] = [];
+  const notes: string[] = [];
+  solution.steps.forEach((step, i) => {
+    const written = step.latex
+      ? { latex: step.latex, text: undefined }
+      : { latex: undefined, text: step.text || step.note };
+    lines.push({
+      kind: i === 0 ? "given" : "step",
+      ...written,
+      op: i === 0 ? undefined : step.op || undefined,
+      check: i === 0 ? "start" : (step.check as CheckStatus),
     });
+    notes.push(step.note || (i === 0 ? "The problem as written." : ""));
+  });
+  if (solution.plot && solution.plot.points.length > 1) {
+    const p = solution.plot;
+    lines.push({
+      kind: "plot",
+      plot: { points: p.points, xMin: p.x_min, xMax: p.x_max, yMin: p.y_min, yMax: p.y_max, label: p.label || p.expression_latex },
+    });
+    notes.push("Sketch the graph: draw the axes, then the curve through the plotted points.");
   }
-  return beats as unknown as Beat[];
+  if (solution.final_answer_latex) {
+    lines.push({ kind: "answer", latex: solution.final_answer_latex, check: solution.final_check });
+    notes.push("Final answer.");
+  }
+  return { lines, notes };
 }
 
 export default function ExplainPage() {
@@ -95,13 +72,11 @@ export default function ExplainPage() {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [runId, setRunId] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(false);
 
-  const beats = useMemo(() => {
-    if (solution) return mathBeats(solution);
-    if (lesson) return topicBeats(lesson);
-    return [];
-  }, [lesson, solution]);
-  const current = beats[index] ?? null;
+  const topicItems = useMemo(() => (lesson ? topicBeats(lesson) : []), [lesson]);
+  const math = useMemo(() => (solution ? mathLines(solution) : null), [solution]);
+  const current = !solution && topicItems[index] ? topicItems[index] : null;
   const title = solution?.title ?? lesson?.title ?? "";
 
   const switchMode = (next: Mode) => {
@@ -125,7 +100,7 @@ export default function ExplainPage() {
         setLesson(null);
         setMessage(
           `Working ready: ${result.verified_count} of ${result.total_checks} checks passed by the maths engine. ` +
-            "Press “Next step” to draw each line."
+            "Press “Next step” to write each line."
         );
       } else {
         const result = await explainOnBoard(clean, level);
@@ -150,8 +125,22 @@ export default function ExplainPage() {
     setRunId((n) => n + 1);
   };
 
-  const hasBoard = beats.length > 0;
+  const hasBoard = solution !== null || lesson !== null;
   const examples = mode === "math" ? MATH_EXAMPLES : TOPIC_EXAMPLES;
+  const lineCount = math ? math.lines.length : topicItems.length;
+  const finished = index >= lineCount;
+
+  // Auto-write: the board writes each line, pauses, then moves on, like a teacher working.
+  useEffect(() => {
+    if (!autoPlay || !solution) return;
+    if (index >= lineCount) {
+      setAutoPlay(false);
+      return;
+    }
+    const id = window.setTimeout(() => setIndex((i) => Math.min(i + 1, lineCount)), AUTO_WRITE_MS);
+    return () => window.clearTimeout(id);
+  }, [autoPlay, index, lineCount, solution]);
+
 
   return (
     <div className="container" style={pageStyle}>
@@ -159,10 +148,10 @@ export default function ExplainPage() {
         badge="BOARD EXPLAINER"
         icon={mode === "math" ? <Sigma size={12} /> : <PenTool size={12} />}
         title={mode === "math" ? "Solve maths" : "Explain any topic"}
-        accent={mode === "math" ? "step by step" : "on the board"}
+        accent={mode === "math" ? "on the board" : "on the board"}
         subtitle={
           mode === "math"
-            ? "Type a maths problem. The tutor writes every line of the working on the board, and each step is checked by a maths engine."
+            ? "Type a maths problem. The tutor writes the working line by line in pencil, with the operation in blue in the margin, and checks each line."
             : "Type any subject. The tutor writes each idea on a whiteboard, one step at a time, and explains it in plain words."
         }
       />
@@ -218,20 +207,51 @@ export default function ExplainPage() {
         <section aria-label="Lesson on the whiteboard" style={{ marginTop: "0.5rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", gap: "1rem", flexWrap: "wrap" }}>
             <h2 className="font-serif" style={{ fontSize: "1.5rem", fontWeight: 400 }}>{title}</h2>
-            <button type="button" className="btn" onClick={restart}>
-              <RotateCcw size={14} /> Restart
-            </button>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {solution ? (
+                <>
+                  <button type="button" className="btn btn-primary" disabled={finished} onClick={() => setIndex(lineCount)}>
+                    <FastForward size={14} /> Show all
+                  </button>
+                  <button type="button" className="btn btn-primary" disabled={finished && !autoPlay} onClick={() => setAutoPlay((v) => !v)}>
+                    {autoPlay ? "❚❚ Pause writing" : "▶ Auto-write"}
+                  </button>
+                  <button type="button" className="btn" disabled={finished || autoPlay} onClick={() => setIndex((i) => Math.min(i + 1, lineCount))}>
+                    Next line →
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn" disabled={finished} onClick={() => setIndex((i) => Math.min(i + 1, lineCount))}>
+                  Next step →
+                </button>
+              )}
+              <button type="button" className="btn" onClick={restart}>
+                <RotateCcw size={14} /> Restart
+              </button>
+            </div>
           </div>
-          <BoardStepRenderer
-            key={runId}
-            beat={current}
-            isLoading={false}
-            isPaused={paused}
-            userWaitingForClick={current !== null}
-            currentProgress={current ? `Step ${index + 1} of ${beats.length}` : "Lesson complete"}
-            onAdvance={() => setIndex((i) => Math.min(i + 1, beats.length))}
-            onPauseToggle={setPaused}
-          />
+
+          {solution && math ? (
+            <>
+              <HandMathBoard key={runId} lines={math.lines} index={index} />
+              <div className="card" style={{ padding: "0.9rem 1.1rem", marginTop: "0.75rem", color: "var(--fg)" }} aria-live="polite">
+                {finished
+                  ? "Done: the question is solved and every line is on the board."
+                  : math.notes[index] || "Writing…"}
+              </div>
+            </>
+          ) : (
+            <BoardStepRenderer
+              key={runId}
+              beat={current}
+              isLoading={false}
+              isPaused={paused}
+              userWaitingForClick={current !== null}
+              currentProgress={current ? `Step ${index + 1} of ${topicItems.length}` : "Lesson complete"}
+              onAdvance={() => setIndex((i) => Math.min(i + 1, topicItems.length))}
+              onPauseToggle={setPaused}
+            />
+          )}
         </section>
       ) : (
         <div className="card" style={{ padding: "1.5rem", color: "var(--fg-muted)" }}>

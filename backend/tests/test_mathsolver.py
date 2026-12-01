@@ -26,6 +26,9 @@ from backend.app.mathsolver.solve import MAX_STEPS, parse_solution, verify_chain
         ("\\frac{d}{dx} x^{2}", "2x", True),
         ("x^{2}", "x^{3}", False),
         ("2x=9", "x=4.5", True),
+        ("y=x^{2}-4x", "y=(x-2)^{2}-4", True),
+        ("y=x^{2}-4x", "y=x^{2}+1", False),
+        ("(x-2)^{2}-4", "x^{2}-4x", True),
     ],
 )
 async def test_checker_decides_known_pairs(first: str, second: str, expected: bool) -> None:
@@ -164,3 +167,102 @@ def test_route_rejects_unreadable_reply(client: TestClient, monkeypatch: pytest.
     _mock(monkeypatch, "I think the answer is 4.")
     resp = client.post("/api/v1/explain/math", json={"problem": "solve 2x+3=11"})
     assert resp.status_code == 502
+
+
+# ------------------------------------------------------------------ operation notes and graphs
+def test_operation_notes_are_kept_per_line() -> None:
+    raw = {
+        "steps": [
+            {"latex": "2x+3=11", "op": "", "note": "problem"},
+            {"latex": "2x=8", "op": "-3 both sides", "note": "subtract 3"},
+            {"latex": "x=4", "op": "/2 both sides", "note": "divide by 2"},
+        ],
+        "final_answer_latex": "x=4",
+    }
+    solution = parse_solution(raw, "p", "beginner")
+    assert [s.op for s in solution.steps] == ["", "-3 both sides", "/2 both sides"]
+
+
+def test_unusable_plot_request_is_dropped() -> None:
+    raw = {
+        "steps": [{"latex": "x=1"}, {"latex": "x=1"}],
+        "plot": {"expression_latex": "x^{2}", "x_min": 5, "x_max": -5},
+    }
+    assert parse_solution(raw, "p", "beginner").plot is None
+
+
+@pytest.mark.asyncio
+async def test_plot_points_are_sampled_in_isolated_process() -> None:
+    from backend.app.mathsolver.checker import sample_graph
+
+    result = await sample_graph("x^{2}-4x", -1, 5, 7)
+    assert result["error"] is None
+    assert result["points"][0] == [-1.0, 5.0]
+    assert [0.0, 0.0] in result["points"]
+
+
+@pytest.mark.asyncio
+async def test_solution_with_graph_gets_points_and_range() -> None:
+    raw = {
+        "steps": [{"latex": "y=x^{2}-4x", "op": "", "note": "the function"}, {"latex": "y=x^{2}-4x", "op": "", "note": "same"}],
+        "plot": {"expression_latex": "x^{2}-4x", "x_min": -1, "x_max": 5, "label": "y = x^2 - 4x"},
+    }
+    solution = await verify_chain(parse_solution(raw, "sketch y = x^2 - 4x", "beginner"))
+    assert solution.plot is not None
+    assert len(solution.plot.points) > 10
+    assert solution.plot.y_min < -4 < solution.plot.y_max
+
+
+# ------------------------------------------------------------------ any maths: proofs and integrals
+def test_reasoning_line_without_latex_is_kept_and_not_claimed_as_checked() -> None:
+    raw = {
+        "steps": [
+            {"latex": "", "text": "Let f be convex and L-smooth.", "op": "given"},
+            {"latex": "x_{k+1} = x_{k} - \\eta \\nabla f(x_{k})", "op": "gradient step"},
+        ],
+    }
+    solution = parse_solution(raw, "prove gradient descent step", "advanced")
+    assert solution.steps[0].text.startswith("Let f")
+    assert solution.steps[0].latex == ""
+
+
+@pytest.mark.asyncio
+async def test_reasoning_pair_is_marked_unverified_with_reason() -> None:
+    raw = {
+        "steps": [
+            {"latex": "", "text": "Assume f is convex.", "op": "given"},
+            {"latex": "x=1", "op": "substitute"},
+        ],
+    }
+    solution = await verify_chain(parse_solution(raw, "p", "advanced"))
+    assert solution.steps[1].check == "unverified"
+    assert "not machine-checked" in (solution.steps[1].check_detail or "")
+
+
+@pytest.mark.asyncio
+async def test_integral_worked_to_constant_is_verified() -> None:
+    raw = {
+        "steps": [
+            {"latex": "\\int 2x \\, dx", "op": "", "text": ""},
+            {"latex": "x^{2}+C", "op": "integrate", "text": ""},
+        ],
+        "final_answer_latex": "x^{2}+C",
+    }
+    solution = await verify_chain(parse_solution(raw, "integrate 2x", "beginner"))
+    assert solution.steps[1].check == "verified"
+    assert solution.final_check == "verified"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ("x^{2}-5x+6=0", "x=\\frac{-(-5)\\pm\\sqrt{(-5)^{2}-4(1)(6)}}{2(1)}", True),
+        ("x=\\frac{5\\pm\\sqrt{1}}{2}", "x=3 \\text{ or } x=2", True),
+        ("x=3 \\text{ or } x=2", "x=3", False),
+        ("2(3)(4)", "24", True),
+    ],
+)
+async def test_checker_reads_plus_minus_and_or_and_implicit_products(first: str, second: str, expected: bool) -> None:
+    result = await check_equivalent(first, second)
+    assert result["same"] is expected, result

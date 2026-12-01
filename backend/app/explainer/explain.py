@@ -14,11 +14,11 @@ from pydantic import BaseModel, Field
 from backend.app.concepts.latex_validator import validate_latex_math
 
 MIN_STEPS = 3
-MAX_STEPS = 6
-MAX_WRITES_PER_STEP = 3
-MAX_FORMULAS_PER_STEP = 2
-MAX_WRITE_CHARS = 160
-MAX_NARRATION_CHARS = 400
+MAX_STEPS = 5
+MAX_WRITES_PER_STEP = 2
+MAX_FORMULAS_PER_STEP = 1
+MAX_WRITE_CHARS = 90
+MAX_NARRATION_CHARS = 200
 MAX_TITLE_CHARS = 120
 
 Level = Literal["beginner", "intermediate", "advanced"]
@@ -41,8 +41,10 @@ Reply with ONLY a JSON object, no prose before or after it, in exactly this shap
 }
 
 Rules:
-- Use 3 to 6 steps, in a logical order: definition, key idea, how it works, example, summary.
-- Each step has 1 to 3 "writes" lines (under 20 words each) and 0 to 2 "formulas".
+- Use 3 to 5 steps, in a logical order: definition, key idea, how it works, example, summary.
+- Each step has 1 to 2 "writes" lines (under 10 words each) and 0 to 1 "formulas".
+- Write in your own words. Never copy the topic name or a sentence from the question.
+- The "narration" is one short sentence.
 - Use "formulas" only when the subject needs a formula; never for history or language.
 - Use plain language for the level requested. Define any term the first time it appears.
 - Never invent statistics, dates or quotes. If you are unsure of a fact, say so in narration.

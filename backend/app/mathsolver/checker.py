@@ -39,6 +39,32 @@ except Exception as exc:
 
 payload = json.loads(sys.stdin.read())
 
+if payload.get("mode") == "sample":
+    try:
+        expr = latex2sympy(payload["a"])
+        free = sorted(expr.free_symbols, key=lambda sym: sym.name)
+        var = next((sym for sym in free if sym.name == "x"), free[0] if free else None)
+        if var is None:
+            out({"points": [], "error": "no variable to plot"})
+            sys.exit(0)
+        x_min = float(payload["x_min"])
+        x_max = float(payload["x_max"])
+        n = int(payload["n"])
+        points = []
+        for i in range(n):
+            xv = x_min + (x_max - x_min) * i / max(1, n - 1)
+            try:
+                yv = complex(sympy.N(expr.subs(var, xv)))
+            except Exception:
+                continue
+            if abs(yv.imag) > 1e-9 or abs(yv.real) > 1e6:
+                continue
+            points.append([round(xv, 6), round(yv.real, 6)])
+        out({"points": points, "error": None})
+    except Exception as exc:
+        out({"points": [], "error": "could not plot: " + type(exc).__name__})
+    sys.exit(0)
+
 def parse(text):
     return latex2sympy(text)
 
@@ -76,6 +102,24 @@ def same_solutions(first, second):
     return True
 
 def same(a, b):
+    # "y = f(x)": the bare variable on the left is only a label, so compare f(x).
+    def bare_label(e):
+        return isinstance(e, sympy.Equality) and isinstance(e.lhs, sympy.Symbol) and e.lhs not in e.rhs.free_symbols
+    # "integral or derivative = F": an identity; compare its right side with the next line.
+    def identity(e):
+        return isinstance(e, sympy.Equality) and (e.lhs.has(sympy.Integral) or e.lhs.has(sympy.Derivative))
+    if bare_label(a) and bare_label(b) and a.lhs == b.lhs:
+        return same(a.rhs, b.rhs)
+    if bare_label(a) and isinstance(b, sympy.Expr) and not isinstance(b, sympy.Equality):
+        return same(a.rhs, b)
+    if bare_label(b) and isinstance(a, sympy.Expr) and not isinstance(a, sympy.Equality):
+        return same(a, b.rhs)
+    if identity(a) and isinstance(b, sympy.Expr) and not isinstance(b, sympy.Equality):
+        ok = same(a.lhs, a.rhs)
+        return ok if ok is not True else same(a.rhs, b)
+    if identity(b) and isinstance(a, sympy.Expr) and not isinstance(a, sympy.Equality):
+        ok = same(b.lhs, b.rhs)
+        return ok if ok is not True else same(a, b.rhs)
     if isinstance(a, sympy.Equality) or isinstance(b, sympy.Equality):
         if not (isinstance(a, sympy.Equality) and isinstance(b, sympy.Equality)):
             return None
@@ -88,6 +132,14 @@ def same(a, b):
         if not sol_a and not sol_b:
             return None
         return same_solutions(sol_a, sol_b)
+    if isinstance(a, sympy.Integral) or isinstance(b, sympy.Integral):
+        if isinstance(a, sympy.Integral) and isinstance(b, sympy.Integral):
+            return a == b
+        integral, other = (a, b) if isinstance(a, sympy.Integral) else (b, a)
+        if not isinstance(other, sympy.Expr) or not integral.variables:
+            return None
+        # F is an antiderivative of f exactly when dF/dx = f; the constant of integration drops out.
+        return sympy.simplify(sympy.diff(other, integral.variables[0]) - integral.function) == 0
     a = a.doit()
     b = b.doit()
     if not isinstance(a, sympy.Expr) or not isinstance(b, sympy.Expr):
@@ -95,18 +147,100 @@ def same(a, b):
     diff = sympy.simplify(a - b)
     if diff == 0:
         return True
+    if diff.free_symbols and all(sym.name.startswith("C") for sym in diff.free_symbols):
+        return True  # differs only by a constant of integration
     symbols = a.free_symbols | b.free_symbols
     if not symbols:
         return False
     return numerically_equal(a, b, symbols)
 
+def expand(text):
+    """Split "a or b" into parts, and "x = p \\pm q" into the two signs."""
+    import re
+    parts = [p.strip() for p in re.split(r"\\text\{\s*or\s*\}|\\lor|\bor\b", text) if p.strip()]
+    out_parts = []
+    for part in parts:
+        # Make implicit multiplication explicit: "4(1)(6)" -> "4\\cdot(1)\\cdot(6)".
+        part = re.sub(r"([0-9)])\s*\(", r"\1\\cdot(", part)
+        if "\\pm" in part:
+            out_parts.append(part.replace("\\pm", "+"))
+            out_parts.append(part.replace("\\pm", "-"))
+        else:
+            out_parts.append(part)
+    return out_parts
+
+def solution_set(parts, var):
+    solutions = set()
+    for e in parts:
+        if not isinstance(e, sympy.Equality):
+            return None
+        solutions |= set(sympy.solve(e, var))
+    return solutions
+
+def same_lists(A, B):
+    if len(A) == 1 and len(B) == 1:
+        return same(A[0], B[0])
+    symbols = set()
+    for e in A + B:
+        symbols |= e.free_symbols
+    if len(symbols) != 1:
+        return None
+    var = next(iter(symbols))
+    sa = solution_set(A, var)
+    sb = solution_set(B, var)
+    if sa is None or sb is None or (not sa and not sb):
+        return None
+    return same_solutions(sa, sb)
+
 try:
-    a = parse(payload["a"])
-    b = parse(payload["b"])
-    out({"same": same(a, b), "error": None})
+    A = [parse(t) for t in expand(payload["a"])]
+    B = [parse(t) for t in expand(payload["b"])]
+    out({"same": same_lists(A, B), "error": None})
 except Exception as exc:
     out({"same": None, "error": "could not read the maths: " + type(exc).__name__})
 '''
+
+
+async def sample_graph(
+    expression_latex: str,
+    x_min: float,
+    x_max: float,
+    samples: int = 160,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Sample y = f(x) at evenly spaced x inside the isolated process.
+
+    Returns ``{"points": [[x, y], ...], "error": str|None}``. Points that are not real
+    numbers are left out. At most 200 samples are returned.
+    """
+    expr = expression_latex.strip()
+    if not expr or len(expr) > MAX_LATEX_CHARS:
+        return {"points": [], "error": "expression is empty or too long"}
+    if not (x_min < x_max) or (x_max - x_min) > 1e6:
+        return {"points": [], "error": "invalid x range"}
+    payload = json.dumps({"mode": "sample", "a": expr, "x_min": x_min, "x_max": x_max, "n": min(samples, 200)}).encode("utf-8")
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        "-c",
+        _HARNESS,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, _stderr = await asyncio.wait_for(process.communicate(payload), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        return {"points": [], "error": "plotting took too long"}
+    text = stdout.decode("utf-8", errors="replace").strip()
+    try:
+        result = json.loads(text.splitlines()[-1]) if text else {}
+    except (json.JSONDecodeError, IndexError):
+        return {"points": [], "error": "the plotter returned no result"}
+    points = result.get("points") if isinstance(result.get("points"), list) else []
+    return {"points": points[:200], "error": result.get("error")}
 
 
 async def check_equivalent(
