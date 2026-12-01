@@ -131,7 +131,7 @@ def same(a, b):
         sol_b = set(sympy.solve(b, var))
         if not sol_a and not sol_b:
             return None
-        return same_solutions(sol_a, sol_b)
+        return compare_solutions(sol_a, sol_b)
     if isinstance(a, sympy.Integral) or isinstance(b, sympy.Integral):
         if isinstance(a, sympy.Integral) and isinstance(b, sympy.Integral):
             return a == b
@@ -177,6 +177,17 @@ def solution_set(parts, var):
         solutions |= set(sympy.solve(e, var))
     return solutions
 
+def compare_solutions(sa, sb):
+    """True if the solution sets match. None if one keeps only some solutions (e.g. the
+    positive root): a valid restriction that this check cannot judge. False otherwise."""
+    if same_solutions(sa, sb):
+        return True
+    def subset(xs, ys):
+        return len(xs) < len(ys) and all(any(sympy.simplify(x - y) == 0 for y in ys) for x in xs)
+    if subset(list(sa), list(sb)) or subset(list(sb), list(sa)):
+        return None
+    return False
+
 def same_lists(A, B):
     if len(A) == 1 and len(B) == 1:
         return same(A[0], B[0])
@@ -190,7 +201,7 @@ def same_lists(A, B):
     sb = solution_set(B, var)
     if sa is None or sb is None or (not sa and not sb):
         return None
-    return same_solutions(sa, sb)
+    return compare_solutions(sa, sb)
 
 try:
     A = [parse(t) for t in expand(payload["a"])]

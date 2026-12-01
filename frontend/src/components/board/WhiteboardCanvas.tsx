@@ -1,9 +1,12 @@
 /**
  * WhiteboardCanvas: draws placed lesson elements on a white 1600x900 board.
  *
- * Earlier steps on the current page stay visible. The current step reveals one element
- * at a time, so the board looks like a teacher writing as they speak. Math is rendered
- * with KaTeX inside SVG foreignObject blocks.
+ * Earlier steps on the current page stay visible. The current step is written one character
+ * at a time, with a pencil at the pen point, so it looks like a teacher writing as they speak.
+ * Math is rendered with KaTeX inside SVG foreignObject blocks.
+ *
+ * `revealed` counts writing units: one per character of text, a few for a formula or arrow.
+ * `beatUnits` gives the total for the current step.
  */
 
 "use client";
@@ -11,7 +14,7 @@
 import React from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { BOARD, BoardPage, PlacedElement, textHeight } from "@/lib/whiteboardLayout";
+import { BOARD, BoardPage, PlacedElement } from "@/lib/whiteboardLayout";
 
 export interface WhiteboardCanvasProps {
   page: BoardPage | null;
@@ -20,42 +23,85 @@ export interface WhiteboardCanvasProps {
   revealed: number;
 }
 
+type TextEl = Extract<PlacedElement, { kind: "text" }>;
+
 const INK = "#0f172a";
 const ACCENT = "#0f766e";
-const FADE_MS = 380;
+const PEN_INK = "#1e3a8a";
+const FONT = "Caveat, 'Segoe Print', 'Comic Sans MS', cursive";
+const LATEX_UNITS = 6;
+const ARROW_UNITS = 2;
 
-function isVisible(index: number, start: number, count: number, revealed: number): boolean {
-  if (index < start) return true; // earlier steps on this page stay on the board
-  if (index >= start + count) return false;
-  return index - start < revealed; // current step reveals in order
+/** Writing units for one element: one per character of text. */
+export function elementUnits(el: PlacedElement): number {
+  if (el.kind === "text") return Math.max(1, el.lines.reduce((n, line) => n + line.length, 0));
+  if (el.kind === "latex") return LATEX_UNITS;
+  return ARROW_UNITS;
 }
 
-function elementHeight(el: PlacedElement): number {
-  if (el.kind === "text") return textHeight(el.lines.length, el.size);
-  if (el.kind === "latex") return el.h;
-  return 34;
+/** Total writing units for the current step on a page. */
+export function beatUnits(page: BoardPage | null, start: number, count: number): number {
+  if (!page) return 0;
+  let total = 0;
+  for (let i = start; i < start + count && i < page.elements.length; i++) total += elementUnits(page.elements[i]);
+  return total;
 }
 
-function renderElement(el: PlacedElement, visible: boolean): React.ReactNode {
-  const style: React.CSSProperties = {
-    opacity: visible ? 1 : 0,
-    transition: `opacity ${FADE_MS}ms ease-out`,
-  };
+/** The first `n` characters of a text element, line by line. */
+function visibleLines(el: TextEl, n: number): string[] {
+  const out: string[] = [];
+  let left = n;
+  for (const line of el.lines) {
+    if (left <= 0) break;
+    if (line.length <= left) {
+      out.push(line);
+      left -= line.length;
+    } else {
+      out.push(line.slice(0, left));
+      left = 0;
+    }
+  }
+  return out;
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function measureText(text: string, size: number): number {
+  if (measureCtx === undefined) {
+    measureCtx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  }
+  if (!measureCtx) return text.length * size * 0.5;
+  measureCtx.font = `${size}px ${FONT}`;
+  return measureCtx.measureText(text).width;
+}
+
+/** Where the pen is after `local` units of a text element: the end of the last visible character. */
+function penAfterText(el: TextEl, local: number): { x: number; y: number } {
+  const shown = visibleLines(el, local);
+  const lh = el.size * 1.22;
+  const lastIndex = Math.max(0, shown.length - 1);
+  const lastLine = shown[lastIndex] ?? "";
+  return { x: el.x + measureText(lastLine, el.size), y: el.y + lastIndex * lh + el.size * 0.55 };
+}
+
+function renderElement(el: PlacedElement, local: number): React.ReactNode {
+  const units = elementUnits(el);
+  if (local <= 0) return null;
 
   if (el.kind === "text") {
-    const lh = el.size * 1.32;
+    const lh = el.size * 1.22;
+    const shown = local >= units ? el.lines : visibleLines(el, local);
     return (
-      <g key={el.id} style={style}>
+      <g key={el.id}>
         <text
           x={el.x}
           y={el.y}
-          fontFamily="'Segoe UI', system-ui, -apple-system, sans-serif"
+          fontFamily={FONT}
           fontSize={el.size}
-          fontWeight={el.bold ? 700 : 500}
+          fontWeight={el.bold ? 700 : 600}
           fill={el.color}
           dominantBaseline="hanging"
         >
-          {el.lines.map((line, i) => (
+          {shown.map((line, i) => (
             <tspan key={i} x={el.x} dy={i === 0 ? 0 : lh}>
               {line}
             </tspan>
@@ -65,6 +111,8 @@ function renderElement(el: PlacedElement, visible: boolean): React.ReactNode {
     );
   }
 
+  if (local < units) return null; // a formula or arrow appears once it is finished
+
   if (el.kind === "latex") {
     let html = "";
     try {
@@ -73,10 +121,9 @@ function renderElement(el: PlacedElement, visible: boolean): React.ReactNode {
       html = "";
     }
     return (
-      <g key={el.id} style={style}>
+      <g key={el.id}>
         <foreignObject x={el.x} y={el.y} width={el.w} height={el.h}>
           <div
-            // eslint-disable-next-line react/no-danger
             dangerouslySetInnerHTML={{ __html: html || `<span style="color:#b91c1c">${escapeHtml(el.latex)}</span>` }}
             style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: INK, fontSize: el.h / 2.1 }}
           />
@@ -86,17 +133,8 @@ function renderElement(el: PlacedElement, visible: boolean): React.ReactNode {
   }
 
   return (
-    <g key={el.id} style={style}>
-      <line
-        x1={el.x}
-        y1={el.y}
-        x2={el.x}
-        y2={el.y + el.length}
-        stroke={ACCENT}
-        strokeWidth={4}
-        strokeLinecap="round"
-        markerEnd="url(#wb-arrowhead)"
-      />
+    <g key={el.id}>
+      <line x1={el.x} y1={el.y} x2={el.x} y2={el.y + el.length} stroke={ACCENT} strokeWidth={4} strokeLinecap="round" markerEnd="url(#wb-arrowhead)" />
     </g>
   );
 }
@@ -105,8 +143,43 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
+/** Where the pen tip sits while `local` of an element's units are written. */
+function penFor(el: PlacedElement, local: number): { x: number; y: number } {
+  if (el.kind === "text") return penAfterText(el, local);
+  if (el.kind === "latex") return { x: el.x, y: el.y + el.h / 2 };
+  return { x: el.x, y: el.y };
+}
+
 export function WhiteboardCanvas({ page, currentBeatStart, currentBeatCount, revealed }: WhiteboardCanvasProps) {
   const elements = page?.elements ?? [];
+
+  // Walk the elements in order. Earlier steps are complete; the current step gets `revealed` units.
+  const shapes: React.ReactNode[] = [];
+  let remaining = Math.max(0, revealed);
+  let penAt: { x: number; y: number } | null = null;
+  let lastDone: { x: number; y: number } | null = null; // where the pencil rests between two elements
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
+    if (i < currentBeatStart) {
+      shapes.push(renderElement(el, elementUnits(el)));
+      continue;
+    }
+    if (i >= currentBeatStart + currentBeatCount) break;
+    const units = elementUnits(el);
+    const local = Math.min(units, remaining);
+    remaining -= local;
+    if (local <= 0) {
+      penAt = lastDone; // the next element has not started yet: keep the pencil at the last finished one
+      break;
+    }
+    shapes.push(renderElement(el, local));
+    if (local < units) {
+      penAt = penFor(el, local);
+      break; // the pencil is still on this element
+    }
+    lastDone = penFor(el, units);
+  }
+
   return (
     <div
       style={{
@@ -130,7 +203,15 @@ export function WhiteboardCanvas({ page, currentBeatStart, currentBeatCount, rev
         </defs>
         <rect width={BOARD.W} height={BOARD.H} fill="#ffffff" />
         <rect width={BOARD.W} height={BOARD.H} fill="url(#wb-grid)" />
-        {elements.map((el, i) => renderElement(el, isVisible(i, currentBeatStart, currentBeatCount, revealed)))}
+        {shapes}
+        {penAt ? (
+          // Pencil drawn with its tip at the writing point (0,0) and its body up and to the left.
+          <g transform={`translate(${penAt.x} ${penAt.y}) rotate(38) scale(0.6)`} aria-hidden="true">
+            <rect x={-88} y={-8} width={72} height={16} rx={5} fill="#fbbf24" stroke="#92400e" strokeWidth={2} />
+            <polygon points="-16,-8 0,0 -16,8" fill="#fde68a" stroke="#92400e" strokeWidth={2} />
+            <polygon points="-3,-2.5 0,0 -3,2.5" fill={PEN_INK} />
+          </g>
+        ) : null}
       </svg>
     </div>
   );

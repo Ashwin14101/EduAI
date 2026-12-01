@@ -37,7 +37,8 @@ Reply with ONLY a JSON object, no prose before or after it:
     }
   ],
   "final_answer_latex": "the answer in LaTeX, or empty",
-  "plot": null
+  "plot": null,
+  "figure": null
 }
 
 Rules:
@@ -46,6 +47,11 @@ Rules:
 - Each step follows from the previous one by ONE rule, named in "op".
 - Always finish with the answer or conclusion.
 - For proofs, write each line in "text" and leave "latex" empty.
+- Use "figure" ONLY for a geometry question that needs a picture. A triangle:
+  {"kind": "triangle", "points": [[0,0],[4,0],[0,3]], "labels": ["A","B","C"], "sides": ["4","3","5"]}
+  (sides are the lengths of AB, BC and CA). A circle:
+  {"kind": "circle", "center": [0,0], "radius": 3, "labels": ["O"], "sides": ["r=3"]}.
+  Otherwise null.
 - Use "plot" ONLY when asked to sketch or graph y against x:
   {"expression_latex": "x^{2}-4x", "x_min": -2, "x_max": 6, "label": "y=x^2-4x"}. Otherwise null.
 - Escape backslashes in JSON. Keep the JSON valid."""
@@ -58,6 +64,14 @@ class MathStep(BaseModel):
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     check: CheckStatus = "start"
     check_detail: str | None = None
+
+
+class FigureOut(BaseModel):
+    kind: Literal["triangle", "circle"]
+    points: list[list[float]] = Field(default_factory=list)
+    radius: float | None = None
+    labels: list[str] = Field(default_factory=list)
+    sides: list[str] = Field(default_factory=list)
 
 
 class PlotOut(BaseModel):
@@ -80,6 +94,7 @@ class MathSolution(BaseModel):
     verified_count: int = 0
     total_checks: int = 0
     plot: PlotOut | None = None
+    figure: FigureOut | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -122,7 +137,38 @@ def parse_solution(raw: dict[str, Any], problem: str, level: Level) -> MathSolut
     final_latex = _clean_latex(raw.get("final_answer_latex")) or ""
     title = _clean(raw.get("title"), 120) or _clean(problem, 120)
     plot = _parse_plot(raw.get("plot"))
-    return MathSolution(title=title, problem=problem, level=level, steps=steps, final_answer_latex=final_latex, plot=plot)
+    figure = _parse_figure(raw.get("figure"))
+    return MathSolution(title=title, problem=problem, level=level, steps=steps, final_answer_latex=final_latex, plot=plot, figure=figure)
+
+
+def _short_labels(value: Any, count: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [_clean(v, 8) for v in value[:count] if _clean(v, 8)]
+
+
+def _parse_figure(value: Any) -> FigureOut | None:
+    """Keep a figure only if its shape is complete and its numbers are real."""
+    if not isinstance(value, dict):
+        return None
+    kind = value.get("kind")
+    try:
+        if kind == "triangle":
+            pts = [[float(x), float(y)] for x, y in value.get("points", [])]
+            if len(pts) != 3:
+                return None
+            if abs((pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0])) < 1e-9:
+                return None  # collinear points are not a triangle
+            return FigureOut(kind="triangle", points=pts, labels=_short_labels(value.get("labels"), 3), sides=_short_labels(value.get("sides"), 3))
+        if kind == "circle":
+            cx, cy = value.get("center", [0, 0])
+            radius = float(value.get("radius"))
+            if not (0 < radius < 1000):
+                return None
+            return FigureOut(kind="circle", points=[[float(cx), float(cy)]], radius=radius, labels=_short_labels(value.get("labels"), 1), sides=_short_labels(value.get("sides"), 1))
+    except (TypeError, ValueError):
+        return None
+    return None
 
 
 def _parse_plot(value: Any) -> PlotOut | None:

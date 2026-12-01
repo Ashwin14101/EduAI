@@ -23,8 +23,17 @@ export interface PlotData {
   label?: string;
 }
 
+export interface FigureData {
+  kind: "triangle" | "circle";
+  points: number[][];
+  radius?: number | null;
+  labels: string[];
+  sides: string[];
+}
+
 export interface HandLine {
-  kind: "given" | "step" | "answer" | "plot" | "note";
+  kind: "given" | "step" | "answer" | "plot" | "note" | "figure";
+  figure?: FigureData;
   latex?: string;
   text?: string;
   op?: string;
@@ -42,6 +51,7 @@ const TITLE_SIZE = 62;
 const NOTE_SIZE = 24;
 const LINE_GAP = 12;
 const PLOT_H = 250;
+const FIG_H = 200;
 const WRITE_MS = 55;
 const INK = "#111827";
 const OP_INK = "#1d4ed8"; // blue pen for annotations
@@ -121,6 +131,16 @@ function buildBlocks(lines: HandLine[], measure: Measure): { blocks: Block[]; pa
   const available = BOARD_H - BOTTOM;
 
   lines.forEach((line, index) => {
+    if (line.kind === "figure" && line.figure) {
+      const height = FIG_H + LINE_GAP;
+      if (y + height > available && y > TOP) {
+        page += 1;
+        y = TOP;
+      }
+      blocks.push({ line, index, page, top: y, height, main: plainLayout("", LINE_SIZE, measure), opLayout: null, x0: MARGIN_X });
+      y += height;
+      return;
+    }
     if (line.kind === "plot") {
       const height = PLOT_H + LINE_GAP;
       if (y + height > available && y > TOP) {
@@ -178,6 +198,78 @@ function plotMap(plot: PlotData, top: number) {
   return { sx, sy, X0, W, Y0, H };
 }
 
+/** Draw a triangle or circle with its labels. Strokes trace in when `traced` is true. */
+function drawFigure(fig: FigureData, top: number, x0: number, traced: boolean): React.ReactNode {
+  const boxX = x0 + 10;
+  const boxY = top + 10;
+  const boxW = 420;
+  const boxH = FIG_H - 30;
+  const dash = { pathLength: 1, strokeDasharray: 1, strokeDashoffset: traced ? 0 : 1, style: { transition: "stroke-dashoffset 900ms ease-out" } };
+  if (fig.kind === "circle") {
+    const r = fig.radius ?? 1;
+    const cx = boxX + boxW / 2;
+    const cy = boxY + boxH / 2;
+    const scale = Math.min(boxW, boxH) / 2 / Math.max(r, 1e-6) * 0.8;
+    const pr = r * scale;
+    return (
+      <g>
+        <circle cx={cx} cy={cy} r={pr} fill="none" stroke={INK} strokeWidth={4} {...dash} />
+        <line x1={cx} y1={cy} x2={cx + pr} y2={cy} stroke={OP_INK} strokeWidth={3} strokeDasharray="8 6" />
+        <circle cx={cx} cy={cy} r={4} fill={INK} />
+        {fig.labels[0] ? <text x={cx + 8} y={cy - 8} fontFamily={FONT} fontSize={30} fill={INK}>{fig.labels[0]}</text> : null}
+        {fig.sides[0] ? <text x={cx + pr / 2 - 20} y={cy - 12} fontFamily={FONT} fontSize={30} fill={OP_INK}>{fig.sides[0]}</text> : null}
+      </g>
+    );
+  }
+  const pts = fig.points;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 1e-6);
+  const spanY = Math.max(maxY - minY, 1e-6);
+  const scale = Math.min(boxW / spanX, boxH / spanY) * 0.78;
+  const ox = boxX + (boxW - spanX * scale) / 2;
+  const oy = boxY + (boxH - spanY * scale) / 2;
+  const mapped = pts.map((p) => [ox + (p[0] - minX) * scale, oy + (maxY - p[1]) * scale] as [number, number]);
+  const cxT = mapped.reduce((a, p) => a + p[0], 0) / mapped.length;
+  const cyT = mapped.reduce((a, p) => a + p[1], 0) / mapped.length;
+  const outward = (p: [number, number], d: number): [number, number] => {
+    const vx = p[0] - cxT;
+    const vy = p[1] - cyT;
+    const len = Math.hypot(vx, vy) || 1;
+    return [p[0] + (vx / len) * d, p[1] + (vy / len) * d];
+  };
+  const d = mapped.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ") + " Z";
+  return (
+    <g>
+      <path d={d} fill="none" stroke={INK} strokeWidth={4} strokeLinejoin="round" {...dash} />
+      {mapped.map((p, i) => {
+        const at = outward(p, 22);
+        return fig.labels[i] ? (
+          <text key={`v${i}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fontFamily={FONT} fontSize={32} fill={INK} fontWeight={600}>
+            {fig.labels[i]}
+          </text>
+        ) : null;
+      })}
+      {fig.sides.map((label, i) => {
+        if (!label || mapped.length < 3) return null;
+        const a = mapped[i];
+        const b = mapped[(i + 1) % mapped.length];
+        const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const at = outward(mid, 18);
+        return (
+          <text key={`s${i}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fontFamily={FONT} fontSize={28} fill={OP_INK}>
+            {label}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
+
 export function HandMathBoard({ lines, index }: { lines: HandLine[]; index: number }) {
   const [ready, setReady] = useState(false);
   const [reveal, setReveal] = useState(0);
@@ -207,7 +299,7 @@ export function HandMathBoard({ lines, index }: { lines: HandLine[]; index: numb
 
   // Units to write for the active line: one per glyph, plus a few for strokes and checks.
   const activeGlyphs = activeBlock ? glyphsOf(activeBlock).glyphs.length : 0;
-  const activeUnits = activeBlock ? activeGlyphs + (activeBlock.line.kind === "plot" ? 60 : 4) : 0;
+  const activeUnits = activeBlock ? activeGlyphs + (activeBlock.line.kind === "plot" || activeBlock.line.kind === "figure" ? 60 : 4) : 0;
 
   useEffect(() => {
     setReveal(0);
@@ -254,6 +346,15 @@ export function HandMathBoard({ lines, index }: { lines: HandLine[]; index: numb
           const total = glyphs.length;
           const visibleCount = isDone ? total : Math.min(total, reveal);
           const strokeProgress = isDone ? 1 : Math.min(1, Math.max(0, (reveal - total) / 4));
+
+          if (block.line.kind === "figure" && block.line.figure) {
+            const drawn = isDone || (isActive && reveal > 0);
+            return (
+              <g key={`fig-${block.index}`} style={{ opacity: drawn ? 1 : 0, transition: "opacity 300ms" }}>
+                {drawFigure(block.line.figure, block.top, block.x0, isDone || (isActive && reveal >= 30))}
+              </g>
+            );
+          }
 
           if (block.line.kind === "plot" && block.line.plot) {
             const plot = block.line.plot;

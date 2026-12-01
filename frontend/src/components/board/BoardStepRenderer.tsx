@@ -13,7 +13,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Beat } from "@/hooks/useBoardStepController";
 import { BoardState, emptyBoard, placeBeat } from "@/lib/whiteboardLayout";
-import { WhiteboardCanvas } from "@/components/board/WhiteboardCanvas";
+import { WhiteboardCanvas, beatUnits } from "@/components/board/WhiteboardCanvas";
 
 export interface BoardStepRendererProps {
   beat: Beat | null;
@@ -25,7 +25,9 @@ export interface BoardStepRendererProps {
   onPauseToggle: (paused: boolean) => void;
 }
 
-const REVEAL_INTERVAL_MS = 900;
+// One writing unit is one character of text (a formula or arrow is a few units).
+// 45 ms per unit writes about 22 characters a second, close to a person writing by hand.
+const WRITE_UNIT_MS = 45;
 
 const panel: React.CSSProperties = {
   display: "flex",
@@ -78,22 +80,24 @@ export function BoardStepRenderer({
     );
   }, [beat, currentProgress]);
 
-  // Reveal the current step's elements in order.
+  // Write the current step one unit (character) at a time, like a pencil moving across the board.
+  const currentPage = board.pages.length ? board.pages[board.pages.length - 1] : null;
+  const totalUnits = beatUnits(currentPage, board.currentBeatStart, board.currentBeatCount);
+
   useEffect(() => {
-    const total = board.currentBeatCount;
-    setRevealed(total > 0 ? 1 : 0);
-    if (total <= 1) return;
+    if (totalUnits <= 0) {
+      setRevealed(0);
+      return;
+    }
+    let shown = 1;
+    setRevealed(1);
     const timer = window.setInterval(() => {
-      setRevealed((prev) => {
-        if (prev >= total) {
-          window.clearInterval(timer);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, REVEAL_INTERVAL_MS);
+      shown += 1;
+      setRevealed(Math.min(shown, totalUnits));
+      if (shown >= totalUnits) window.clearInterval(timer);
+    }, WRITE_UNIT_MS);
     return () => window.clearInterval(timer);
-  }, [board]);
+  }, [board, totalUnits]);
 
   if (isLoading) {
     return (
@@ -112,7 +116,8 @@ export function BoardStepRenderer({
     );
   }
 
-  const page = board.pages.length ? board.pages[board.pages.length - 1] : null;
+  const page = currentPage;
+  const percentWritten = totalUnits > 0 ? Math.round((Math.min(revealed, totalUnits) / totalUnits) * 100) : 100;
 
   return (
     <div style={panel}>
@@ -182,8 +187,7 @@ export function BoardStepRenderer({
         }}
       >
         <span>
-          Page {board.pages.length} · step {board.currentBeatCount ? Math.min(revealed, board.currentBeatCount) : 0} of{" "}
-          {board.currentBeatCount}
+          Page {board.pages.length} · this step {percentWritten}% written
         </span>
         {userWaitingForClick && <span style={{ color: "#00d4b8", fontWeight: 600 }}>Click “Next step” or press space to continue</span>}
       </div>

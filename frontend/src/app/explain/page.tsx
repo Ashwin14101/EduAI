@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { PenTool, RotateCcw, Send, Sigma, FastForward } from "lucide-react";
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { HandLine, HandMathBoard } from "@/components/board/HandMathBoard";
+import { InkLayer } from "@/components/board/InkLayer";
 import type { Beat } from "@/hooks/useBoardStepController";
 import { CheckStatus, ExplainLevel, Explanation, MathSolution, explainOnBoard, solveMath } from "@/lib/explainApi";
 import { MentorHeader, StatusMessage, inputStyle, labelStyle, pageStyle } from "@/components/mentor/MentorUi";
@@ -45,6 +46,14 @@ function mathLines(solution: MathSolution): { lines: HandLine[]; notes: string[]
     });
     notes.push(step.note || (i === 0 ? "The problem as written." : ""));
   });
+  if (solution.figure) {
+    const f = solution.figure;
+    lines.splice(1, 0, {
+      kind: "figure",
+      figure: { kind: f.kind, points: f.points, radius: f.radius, labels: f.labels, sides: f.sides },
+    });
+    notes.splice(1, 0, "Draw the figure first, then label it.");
+  }
   if (solution.plot && solution.plot.points.length > 1) {
     const p = solution.plot;
     lines.push({
@@ -233,7 +242,9 @@ export default function ExplainPage() {
 
           {solution && math ? (
             <>
-              <HandMathBoard key={runId} lines={math.lines} index={index} />
+              <InkLayer key={runId}>
+                <HandMathBoard lines={math.lines} index={index} />
+              </InkLayer>
               <div className="card" style={{ padding: "0.9rem 1.1rem", marginTop: "0.75rem", color: "var(--fg)" }} aria-live="polite">
                 {finished
                   ? "Done: the question is solved and every line is on the board."
@@ -241,16 +252,17 @@ export default function ExplainPage() {
               </div>
             </>
           ) : (
-            <BoardStepRenderer
-              key={runId}
-              beat={current}
-              isLoading={false}
-              isPaused={paused}
-              userWaitingForClick={current !== null}
-              currentProgress={current ? `Step ${index + 1} of ${topicItems.length}` : "Lesson complete"}
-              onAdvance={() => setIndex((i) => Math.min(i + 1, topicItems.length))}
-              onPauseToggle={setPaused}
-            />
+            <InkLayer key={runId}>
+              <BoardStepRenderer
+                beat={current}
+                isLoading={false}
+                isPaused={paused}
+                userWaitingForClick={current !== null}
+                currentProgress={current ? `Step ${index + 1} of ${topicItems.length}` : "Lesson complete"}
+                onAdvance={() => setIndex((i) => Math.min(i + 1, topicItems.length))}
+                onPauseToggle={setPaused}
+              />
+            </InkLayer>
           )}
         </section>
       ) : (

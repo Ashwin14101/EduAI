@@ -259,10 +259,36 @@ async def test_integral_worked_to_constant_is_verified() -> None:
     [
         ("x^{2}-5x+6=0", "x=\\frac{-(-5)\\pm\\sqrt{(-5)^{2}-4(1)(6)}}{2(1)}", True),
         ("x=\\frac{5\\pm\\sqrt{1}}{2}", "x=3 \\text{ or } x=2", True),
-        ("x=3 \\text{ or } x=2", "x=3", False),
+        ("x=3 \\text{ or } x=2", "x=3", None),
         ("2(3)(4)", "24", True),
     ],
 )
 async def test_checker_reads_plus_minus_and_or_and_implicit_products(first: str, second: str, expected: bool) -> None:
     result = await check_equivalent(first, second)
     assert result["same"] is expected, result
+
+
+def test_triangle_figure_is_kept_when_valid() -> None:
+    raw = {
+        "steps": [{"latex": "c^{2}=a^{2}+b^{2}", "op": "", "note": "Pythagoras"}, {"latex": "c=5", "op": "root", "note": "c"}],
+        "figure": {"kind": "triangle", "points": [[0, 0], [4, 0], [0, 3]], "labels": ["A", "B", "C"], "sides": ["4", "3", "5"]},
+    }
+    solution = parse_solution(raw, "right triangle with legs 3 and 4", "beginner")
+    assert solution.figure is not None
+    assert solution.figure.kind == "triangle"
+    assert len(solution.figure.points) == 3
+
+
+def test_collinear_or_missing_figure_is_dropped() -> None:
+    raw = {
+        "steps": [{"latex": "x=1"}, {"latex": "x=1"}],
+        "figure": {"kind": "triangle", "points": [[0, 0], [1, 1], [2, 2]]},
+    }
+    assert parse_solution(raw, "p", "beginner").figure is None
+    assert parse_solution({"steps": [{"latex": "x=1"}, {"latex": "x=1"}]}, "p", "beginner").figure is None
+
+
+@pytest.mark.asyncio
+async def test_positive_root_restriction_is_not_called_a_mismatch() -> None:
+    result = await check_equivalent("c^{2}=25", "c=5")
+    assert result["same"] is None

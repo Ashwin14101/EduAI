@@ -57,6 +57,15 @@ export interface MathSolution {
   verified_count: number;
   total_checks: number;
   plot: PlotOut | null;
+  figure: FigureOut | null;
+}
+
+export interface FigureOut {
+  kind: "triangle" | "circle";
+  points: number[][];
+  radius: number | null;
+  labels: string[];
+  sides: string[];
 }
 
 export interface PlotOut {
