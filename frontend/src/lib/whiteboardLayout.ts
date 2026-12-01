@@ -21,8 +21,8 @@ const ARROW_H = 34;
 const LINE_HEIGHT = 1.22;
 const CHAR_WIDTH_RATIO = 0.56; // average glyph width for a sans-serif face, relative to font size
 const FONT_SCALES = [1, 0.85, 0.72, 0.6] as const;
-const INK = "#0f172a";
-const ACCENT = "#0f766e";
+const INK = "#3d3d3d"; // graphite, the same pen as the student
+const ACCENT = "#3d3d3d"; // one graphite pen for titles, arrows and text
 
 export interface BeatOpInput {
   op: string;

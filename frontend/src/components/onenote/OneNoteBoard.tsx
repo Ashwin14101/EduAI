@@ -16,6 +16,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { OneNotePage, OneNotePageList } from "@/components/onenote/OneNotePageList";
 import { OneNoteRibbon, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@/components/onenote/OneNoteRibbon";
+import { WobbleFilter, glyphRotations } from "@/components/board/handwriting";
 import { installBoardBridge, setActiveBoard } from "@/components/onenote/boardRegistry";
 import {
   BOARD_H,
@@ -121,7 +122,18 @@ function renderInk(item: InkItem): React.ReactNode {
     );
   }
   return (
-    <text key={key} x={item.x} y={item.y} fontFamily={FONT} fontSize={item.size} fontWeight={item.bold ? 700 : 500} fill={item.color} dominantBaseline="hanging">
+    <text
+      key={key}
+      x={item.x}
+      y={item.y}
+      fontFamily={FONT}
+      fontSize={item.size}
+      fontWeight={item.bold ? 700 : 500}
+      fill={item.color}
+      rotate={glyphRotations(item.id, item.text.length)}
+      filter="url(#ink-wobble)"
+      dominantBaseline="hanging"
+    >
       {item.text}
     </text>
   );
@@ -453,6 +465,9 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
               aria-label="Student ink"
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", cursor, touchAction: "none" }}
             >
+              <defs>
+                <WobbleFilter id="ink-wobble" />
+              </defs>
               {renderedInk}
               {previewShape ? renderInk(previewShape) : null}
               {outline ? (

@@ -17,6 +17,7 @@ export type PenWidth = 2 | 4 | 8;
 export type ShapeKind = "line" | "rect" | "ellipse";
 
 export const INK_COLORS = [
+  { name: "Graphite", value: "#3d3d3d" }, // the default: the same dark grey as a hand-written note
   { name: "Blue", value: "#1e3a8a" },
   { name: "Black", value: "#0f172a" },
   { name: "Red", value: "#b91c1c" },

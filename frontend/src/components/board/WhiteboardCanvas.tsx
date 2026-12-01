@@ -15,6 +15,7 @@ import React from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { BOARD, BoardPage, PlacedElement } from "@/lib/whiteboardLayout";
+import { WobbleFilter, glyphRotations } from "@/components/board/handwriting";
 
 export interface WhiteboardCanvasProps {
   page: BoardPage | null;
@@ -25,8 +26,8 @@ export interface WhiteboardCanvasProps {
 
 type TextEl = Extract<PlacedElement, { kind: "text" }>;
 
-const INK = "#0f172a";
-const ACCENT = "#0f766e";
+const INK = "#3d3d3d";
+const ACCENT = "#3d3d3d";
 const PEN_INK = "#1e3a8a";
 const FONT = "Caveat, 'Segoe Print', 'Comic Sans MS', cursive";
 const LATEX_UNITS = 6;
@@ -90,6 +91,8 @@ function renderElement(el: PlacedElement, local: number): React.ReactNode {
   if (el.kind === "text") {
     const lh = el.size * 1.22;
     const shown = local >= units ? el.lines : visibleLines(el, local);
+    // Each character is tilted a little, and the edges wobble, so the lesson reads as written by hand.
+    const shownChars = shown.reduce((n, line) => n + line.length, 0);
     return (
       <g key={el.id}>
         <text
@@ -99,6 +102,8 @@ function renderElement(el: PlacedElement, local: number): React.ReactNode {
           fontSize={el.size}
           fontWeight={el.bold ? 700 : 600}
           fill={el.color}
+          rotate={glyphRotations(el.id, shownChars)}
+          filter="url(#wb-wobble)"
           dominantBaseline="hanging"
         >
           {shown.map((line, i) => (
@@ -194,6 +199,7 @@ export function WhiteboardCanvas({ page, currentBeatStart, currentBeatCount, rev
     >
       <svg viewBox={`0 0 ${BOARD.W} ${BOARD.H}`} width="100%" height="100%" role="img" aria-label="Whiteboard lesson">
         <defs>
+          <WobbleFilter id="wb-wobble" />
           <pattern id="wb-grid" width="40" height="40" patternUnits="userSpaceOnUse">
             <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#f1f5f9" strokeWidth="1" />
           </pattern>
