@@ -30,12 +30,10 @@ interface BoardStroke {
     y2?: number;
     width?: number;
     height?: number;
-    x2?: number;
-    y2?: number;
     shape_type?: "svg";
     svg?: string;
     color: string;
-    layer?: string;
+    layer: string;
     line_number?: number;
   };
   voice_text?: string;
