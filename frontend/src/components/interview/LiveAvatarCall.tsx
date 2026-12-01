@@ -236,6 +236,16 @@ export function ThreeHumanHost({
     rightBrow.rotation.z = -0.08;
     headGroup.add(leftBrow, rightBrow);
 
+    // Professor Glasses (Gold/Metallic frames)
+    const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.15 });
+    const leftLensFrame = new THREE.Mesh(new THREE.RingGeometry(0.044, 0.05, 24), glassFrameMat);
+    leftLensFrame.position.set(-0.12, 0.08, 0.35);
+    const rightLensFrame = new THREE.Mesh(new THREE.RingGeometry(0.044, 0.05, 24), glassFrameMat);
+    rightLensFrame.position.set(0.12, 0.08, 0.35);
+    const glassBridge = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.01, 0.01), glassFrameMat);
+    glassBridge.position.set(0, 0.115, 0.35);
+    headGroup.add(leftLensFrame, rightLensFrame, glassBridge);
+
     // Upper lip + movable jaw/lower lip
     const upperLip = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 10, 24, Math.PI), lipMat);
     upperLip.position.set(0, -0.11, 0.33);
@@ -271,9 +281,13 @@ export function ThreeHumanHost({
 
       // Natural breathing & attentive head motion
       avatarGroup.position.y = Math.sin(t * 1.4) * 0.012;
+
+      // Gentle full-body rotation when speaking (like friendly professor gesturing)
+      avatarGroup.rotation.y = Math.sin(t * 0.4) * (speakingRef.current ? 0.08 : 0.03);
+
       const nodAmp = listeningRef.current ? 0.045 : 0.018;
       headGroup.rotation.x = Math.sin(t * (listeningRef.current ? 2.1 : 1.1)) * nodAmp + (speakingRef.current ? -0.02 : 0);
-      headGroup.rotation.y = Math.sin(t * 0.65) * 0.06;
+      headGroup.rotation.y = Math.sin(t * 0.65) * 0.06 + (speakingRef.current ? Math.sin(t * 0.5) * 0.04 : 0);
 
       // Expressive blinks every ~3.4s
       const blinkActive = t >= nextBlink && t <= nextBlink + 0.15;

@@ -1,0 +1,2 @@
+[console_scripts]
+edupersona = backend.app.main:app

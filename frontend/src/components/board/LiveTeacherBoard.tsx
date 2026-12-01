@@ -12,6 +12,8 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFiles } from "@excalidraw/excalidraw/types";
 import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBoardBuilder";
+import BoardStepRenderer from "@/components/board/BoardStepRenderer";
+import { useBoardStepController, type BoardStepEvent } from "@/hooks/useBoardStepController";
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];
@@ -147,6 +149,18 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   });
   const [lastAckedSeq, setLastAckedSeq] = useState(0);
   const [showStartModal, setShowStartModal] = useState(false);
+  const [renderMode, setRenderMode] = useState<"board_step" | "excalidraw">("board_step");
+
+  // Board step controller for AI-generated step-by-step rendering
+  const boardStepController = useBoardStepController({
+    onStepReady: (step) => {
+      console.log(`📋 Board step ready: ${step.step_number} - ${step.narration.substring(0, 50)}`);
+    },
+    onStepSequenceComplete: () => {
+      console.log("✅ Board step sequence complete");
+      setRenderMode("excalidraw");
+    },
+  });
 
   const excalidrawAPI = useRef<ExcalidrawImperativeAPI | null>(null);
 
@@ -372,42 +386,24 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           break;
 
         case "board_step":
-          // Handle progressive step-by-step drawing with narration
+          // Route to BoardStepRenderer for proper LaTeX rendering + step-by-step animation
           if (payload.step && Array.isArray(payload.step.ops)) {
+            const stepEvent: BoardStepEvent = {
+              beat_number: payload.beat_number || 1,
+              act_number: payload.act_number || 1,
+              step: payload.step,
+              turn_epoch: payload.turn_epoch || 0,
+            };
+            boardStepController.addBoardStep(stepEvent);
+
+            // Trigger TTS for narration
             const stepNarration = payload.step.narration;
             if (stepNarration && onVoiceText) {
               onVoiceText(stepNarration);
             }
-            payload.step.ops.forEach((op: any) => {
-              const toolMap: any = {
-                write: "text",
-                line: "line",
-                arrow: "arrow",
-                rect: "rectangle",
-                ellipse: "ellipse",
-                path: "freedraw",
-                erase: "erase",
-              };
-              const mappedTool = toolMap[op.op] || "text";
-              strokeBufferRef.current.push({
-                turn_epoch: payload.turn_epoch,
-                stroke: {
-                  tool: mappedTool,
-                  id: op.id || `op_${Math.random()}`,
-                  x: op.x || 100,
-                  y: op.y || 120,
-                  width: op.width || 2.5,
-                  color: op.color || "#ffb700",
-                  layer: "main",
-                  text: op.op === "write" ? (op.latex ? `$${op.latex}$` : op.text) : undefined,
-                  latex: op.latex,
-                  points: op.points ? op.points.map((p: any) => ({ x: p[0], y: p[1] })) : undefined,
-                  x2: op.x2,
-                  y2: op.y2,
-                },
-              });
-            });
-            processStrokeBuffer();
+
+            // Switch to board_step render mode
+            setRenderMode("board_step");
           }
           break;
 
@@ -694,42 +690,108 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
         </div>
       </div>
 
-      {/* Excalidraw Canvas */}
-      <div style={{ width: "100%", height: "100%" }}>
-        <React.Suspense
-          fallback={
-            <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#00d4b8" }}>
-              Initializing chalkboard canvas…
+      {/* Dual-Mode Board Renderer */}
+      <div style={{ width: "100%", height: "100%", position: "relative" }}>
+        {renderMode === "board_step" && boardStepController.steps.length > 0 ? (
+          // BoardStepRenderer: AI-generated step-by-step with proper LaTeX rendering
+          <div style={{ width: "100%", height: "100%", background: "#1a1a2e" }}>
+            <BoardStepRenderer
+              steps={boardStepController.steps}
+              currentStepIndex={boardStepController.currentStepIndex}
+              onStepChange={(idx) => boardStepController.setCurrentStepIndex(idx)}
+              onStepComplete={() => boardStepController.nextStep()}
+              canvasWidth={1200}
+              canvasHeight={700}
+            />
+            {/* Step Navigation Footer */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 60,
+                background: "linear-gradient(to top, rgba(0,0,0,0.9), transparent)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12,
+                padding: "0 20px",
+                zIndex: 20,
+              }}
+            >
+              <button
+                onClick={() => boardStepController.previousStep?.()}
+                style={{
+                  background: "rgba(255, 183, 0, 0.2)",
+                  color: "#ffb700",
+                  border: "1px solid rgba(255, 183, 0, 0.5)",
+                  padding: "8px 16px",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                ← Previous
+              </button>
+              <span style={{ color: "#888", fontSize: 12 }}>
+                Step {boardStepController.currentStepIndex + 1} / {boardStepController.steps.length}
+              </span>
+              <button
+                onClick={() => boardStepController.nextStep()}
+                style={{
+                  background: "rgba(0, 212, 184, 0.2)",
+                  color: "#00d4b8",
+                  border: "1px solid rgba(0, 212, 184, 0.5)",
+                  padding: "8px 16px",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                Next →
+              </button>
             </div>
-          }
-        >
-          <ExcalidrawLib
-            excalidrawAPI={setExcalidrawAPI}
-            onChange={onChange}
-            initialData={{
-              elements: [],
-              appState: {
-                theme: "dark",
-                viewBackgroundColor: "#1a1a2e",
-                gridSize: 20,
-                zoom: { value: 1 as any },
-              },
-              files: {},
-            }}
-            UIOptions={{
-              canvasActions: {
-                export: false,
-                loadScene: false,
-                clearCanvas: false,
-                saveToActiveFile: false,
-                toggleTheme: false,
-                saveAsImage: false,
-                changeViewBackgroundColor: false,
-              },
-              welcomeScreen: false,
-            }}
-          />
-        </React.Suspense>
+          </div>
+        ) : (
+          // Excalidraw Canvas: for student interaction & free-form drawing
+          <React.Suspense
+            fallback={
+              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#00d4b8" }}>
+                Initializing chalkboard canvas…
+              </div>
+            }
+          >
+            <ExcalidrawLib
+              excalidrawAPI={setExcalidrawAPI}
+              onChange={onChange}
+              initialData={{
+                elements: [],
+                appState: {
+                  theme: "dark",
+                  viewBackgroundColor: "#1a1a2e",
+                  gridSize: 20,
+                  zoom: { value: 1 as any },
+                },
+                files: {},
+              }}
+              UIOptions={{
+                canvasActions: {
+                  export: false,
+                  loadScene: false,
+                  clearCanvas: false,
+                  saveToActiveFile: false,
+                  toggleTheme: false,
+                  saveAsImage: false,
+                  changeViewBackgroundColor: false,
+                },
+                welcomeScreen: false,
+              }}
+            />
+          </React.Suspense>
+        )}
       </div>
 
       {/* Start Live Session Quick Trigger Pill on Chalkboard */}

@@ -43,6 +43,7 @@ export default function MaterialsPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchResults, setSearchResults] = useState<SearchChunkHit[]>([]);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<"notes" | "flashcards">("notes");
 
   const refreshPacks = () => {
     listMaterials()
@@ -86,6 +87,24 @@ export default function MaterialsPage() {
       setSearchResults(res.results);
     } catch {
       setSearchResults([]);
+    }
+  };
+
+  const handleClearAllNotes = async () => {
+    if (!confirm("Are you sure you want to clear all uploaded notes? This action cannot be undone.")) {
+      return;
+    }
+    try {
+      // Call DELETE endpoint to clear all material packs
+      const response = await fetch("/api/v1/materials/clear", { method: "DELETE" });
+      if (response.ok) {
+        setPacks([]);
+        setActivePackId("");
+        setSearchResults([]);
+        setHasSearched(false);
+      }
+    } catch {
+      alert("Failed to clear notes. Please try again.");
     }
   };
 
@@ -236,34 +255,74 @@ export default function MaterialsPage() {
           )}
         </section>
 
-        {/* Card 2: Your Notes + Instant Page Search */}
-        <section className="card reveal reveal-3" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <Search size={18} color="var(--teal)" />
-              <h2 className="font-serif" style={{ fontSize: "1.45rem", fontWeight: 400 }}>
-                Your Uploaded Notes ({packs.length})
-              </h2>
-            </div>
-            {activePackId && (
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                <Link
-                  href={`/?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&lecture=1`}
-                  className="btn btn-primary"
-                  style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
-                >
-                  <Play size={13} /> Full Lesson
-                </Link>
-                <Link
-                  href={`/?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
-                  className="btn btn-teal"
-                  style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
-                >
-                  Explain on Whiteboard <ArrowRight size={13} />
-                </Link>
+        {/* Tab Navigation Bar */}
+        <div style={{ display: "flex", gap: "12px", borderBottom: "1px solid var(--border)", paddingBottom: "12px" }}>
+          <button
+            onClick={() => setActiveTab("notes")}
+            className={`btn ${activeTab === "notes" ? "btn-primary" : ""}`}
+            style={{
+              padding: "8px 18px",
+              borderRadius: "999px",
+              background: activeTab === "notes" ? undefined : "rgba(255,255,255,0.03)",
+              border: activeTab === "notes" ? undefined : "1px solid var(--border)",
+            }}
+          >
+            <BookOpen size={16} /> Uploaded Notes & Search ({packs.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("flashcards")}
+            className={`btn ${activeTab === "flashcards" ? "btn-primary" : ""}`}
+            style={{
+              padding: "8px 18px",
+              borderRadius: "999px",
+              background: activeTab === "flashcards" ? undefined : "rgba(255,255,255,0.03)",
+              border: activeTab === "flashcards" ? undefined : "1px solid var(--border)",
+            }}
+          >
+            <Sparkles size={16} /> Smart Flashcards & FSRS
+          </button>
+        </div>
+
+        {/* Card 2: Your Notes + Instant Page Search (Shown when activeTab === "notes") */}
+        {activeTab === "notes" && (
+          <section className="card reveal reveal-3" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <Search size={18} color="var(--teal)" />
+                <h2 className="font-serif" style={{ fontSize: "1.45rem", fontWeight: 400 }}>
+                  Your Uploaded Notes ({packs.length})
+                </h2>
               </div>
-            )}
-          </div>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {packs.length > 0 && (
+                  <button
+                    onClick={handleClearAllNotes}
+                    className="btn"
+                    style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", border: "1px solid rgba(239, 68, 68, 0.3)" }}
+                  >
+                    Clear All Notes
+                  </button>
+                )}
+                {activePackId && (
+                  <>
+                    <Link
+                      href={`/?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&lecture=1`}
+                      className="btn btn-primary"
+                      style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
+                    >
+                      <Play size={13} /> Full Lesson
+                    </Link>
+                    <Link
+                      href={`/?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
+                      className="btn btn-teal"
+                      style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
+                    >
+                      Explain on Whiteboard <ArrowRight size={13} />
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
 
           {packs.length === 0 ? (
             <div style={{ padding: "2rem", textAlign: "center", borderRadius: "12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}>
@@ -352,9 +411,12 @@ export default function MaterialsPage() {
             </>
           )}
         </section>
+        )}
 
-        {/* Card 3: MIT FSRS Flashcards & Study Guide Compiler */}
-        <StudyMaterialsFSRS packs={packs} selectedPackId={activePackId} />
+        {/* Card 3: MIT FSRS Flashcards & Study Guide Compiler (Shown when activeTab === "flashcards") */}
+        {activeTab === "flashcards" && (
+          <StudyMaterialsFSRS packs={packs} selectedPackId={activePackId} />
+        )}
       </div>
     </div>
   );

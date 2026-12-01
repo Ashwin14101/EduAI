@@ -15,6 +15,7 @@ from backend.app.concepts.dag_validator import validate_dag
 from backend.app.core.llm_client import extract_json_object, post_omniroute_chat
 from backend.app.knowledge.compiler import (
     compile_uploaded_material,
+    delete_all_packs,
     get_pack_by_id,
     list_packs,
     search_pack_chunks,
@@ -29,6 +30,13 @@ from backend.app.knowledge.seeder import (
 router = APIRouter()
 _CUSTOM_ROADMAPS_FILE = Path(__file__).resolve().parents[2] / "data" / "cache" / "custom_roadmaps.json"
 _CUSTOM_ROADMAPS: dict[str, dict[str, Any]] = {}
+
+
+class BoardStepDeliveryRequest(BaseModel):
+    """Request to stream pre-compiled board steps from an uploaded ConceptPack."""
+    pack_id: str = Field(..., description="UUID of compiled PDF/material")
+    session_id: str = Field(..., description="Student session for WebSocket targeting")
+    delay_ms: int = Field(default=800, ge=100, le=5000, description="Delay between steps (ms)")
 
 
 def _load_persisted_roadmaps() -> dict[str, dict[str, Any]]:
@@ -322,4 +330,76 @@ async def search_ingested_material_hybrid(
         "results": results,
         "latency_ms": round((time.perf_counter() - started) * 1000, 3),
         "search_type": "hybrid",
+    }
+
+
+@router.delete("/materials/clear")
+async def clear_all_materials() -> dict[str, Any]:
+    """Delete all compiled ConceptPacks from Postgres and cache."""
+    return await delete_all_packs()
+
+
+@router.post("/materials/{pack_id}/stream-board-steps")
+async def stream_board_steps_from_pack(
+    pack_id: str,
+    body: BoardStepDeliveryRequest,
+) -> dict[str, Any]:
+    """Stream pre-compiled board steps from a ConceptPack via WebSocket.
+
+    Emits each step with its narration + board ops incrementally,
+    allowing real-time rendering on the frontend without hardcoding.
+    """
+    from backend.app.api.websocket import manager
+
+    pack = await get_pack_by_id(pack_id)
+    if pack is None:
+        raise HTTPException(status_code=404, detail=f"ConceptPack not found: {pack_id}")
+
+    board_steps = pack.get("board_steps", [])
+    if not board_steps:
+        raise HTTPException(status_code=400, detail="ConceptPack has no pre-compiled board steps")
+
+    session_key = f"board_stream_{body.session_id}"
+
+    async def emit_steps():
+        """Async generator: emit each board step with delay for smooth animation."""
+        for step in board_steps:
+            if not await manager.is_connected(session_key):
+                break
+
+            # Emit step with narration + ops
+            await manager.send_event(
+                session_key,
+                "board_step",
+                {
+                    "step_number": step.get("step_number"),
+                    "narration": step.get("narration"),
+                    "ops": step.get("ops", []),
+                    "pack_id": pack_id,
+                },
+                turn_epoch=0,
+            )
+
+            # Sleep between steps for progressive rendering
+            import asyncio
+            await asyncio.sleep(body.delay_ms / 1000.0)
+
+        # Signal completion
+        await manager.send_event(
+            session_key,
+            "board_steps_complete",
+            {"pack_id": pack_id, "total_steps": len(board_steps)},
+            turn_epoch=0,
+        )
+
+    # Fire async emission in background
+    import asyncio
+    asyncio.create_task(emit_steps())
+
+    return {
+        "pack_id": pack_id,
+        "session_id": body.session_id,
+        "board_steps_queued": len(board_steps),
+        "delay_ms": body.delay_ms,
+        "status": "streaming",
     }

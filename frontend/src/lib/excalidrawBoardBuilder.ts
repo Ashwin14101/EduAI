@@ -52,7 +52,7 @@ export function latexToBoardChalk(input: string): string {
     [/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)"],
     [/\\sqrt\{([^}]*)\}/g, "√($1)"],
     [/\\left|\\right/g, ""],
-    [/\\sum/g, "∑"],
+    [/\\sum|\\Sigma/g, "∑"],
     [/\\prod/g, "∏"],
     [/\\int/g, "∫"],
     [/\\partial/g, "∂"],
@@ -100,6 +100,10 @@ export function latexToBoardChalk(input: string): string {
   for (const [pat, rep] of patterns) {
     s = s.replace(pat, rep);
   }
+  while (/\\frac\{([^}]*)\}\{([^}]*)\}/.test(s)) {
+    s = s.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)");
+  }
+  s = s.replace(/\\frac/g, "");
   return s
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")

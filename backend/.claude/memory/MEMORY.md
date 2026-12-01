@@ -1,21 +1,21 @@
 ## Session Edits
-- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -50` →  (2026-12-01 00:56)
-- **Tested** `rtk ruff check . 2>&1` →  (2026-12-01 00:55)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:55)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:53)
-- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -20` →  (2026-12-01 00:50)
-- **Tested** `rtk ruff check . 2>&1` →  (2026-12-01 00:49)
-- **Edited** `app/api/voice.py` at 2026-12-01 00:49
-- **Tested** `rtk ruff check . 2>&1 | head -20` →  (2026-12-01 00:49)
-- **Edited** `app/knowledge/compiler.py` at 2026-12-01 00:49
-- **Edited** `app/knowledge/compiler.py` at 2026-12-01 00:48
-- **Tested** `rtk ruff check . 2>&1 | head -20` →  (2026-12-01 00:48)
-- **Tested** `rtk pytest tests/ -v --tb=short 2>&1 | tail -40` →  (2026-12-01 00:48)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/test_knowledge_and_p` →  (2026-12-01 00:48)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v --tb=short --no-` →  (2026-12-01 00:35)
-- **Tested** `rtk pytest tests/ -v --tb=short --no-header -p no:cacheprovider 2>&1 | tail -30` →  (2026-12-01 00:32)
-- **Tested** `rtk ruff check app/api/revision.py tests/test_revision.py 2>&1` →  (2026-12-01 00:31)
-- **Edited** `tests/test_revision.py` at 2026-12-01 00:31
-- **Tested** `rtk pytest tests/test_revision.py -v --tb=short --no-header -p no:cacheprovider 2>&1` →  (2026-12-01 00:31)
-- **Edited** `tests/test_revision.py` at 2026-12-01 00:30
-- **Edited** `tests/test_revision.py` at 2026-12-01 00:28
+- **Tested** `rtk pytest tests/ -x 2>&1 | head -100` →  (2026-12-01 12:16)
+- **Edited** `app/api/knowledge.py` at 2026-12-01 12:16
+- **Edited** `app/api/knowledge.py` at 2026-12-01 12:15
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -30` →  (2026-12-01 12:11)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 12:11
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 12:10
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/LEARNING_LOG.md` at 2026-12-01 12:10
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:10)
+- **Tested** `rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:09)
+- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 12:08
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:08)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | tail -50` →  (2026-12-01 12:06)
+- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/frontend/src/hooks/useBoardStepController.ts` at 2026-12-01 11:58
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/backend && rtk pytest tests/ -v 2>&1 | head -60` →  (2026-12-01 11:58)
+- **Tested** `rtk pytest tests/test_board_and_personalization.py -v 2>&1 | head -60` →  (2026-12-01 11:55)
+- **Edited** `app/engine/lecture_conductor.py` at 2026-12-01 11:55
+- **Edited** `app/api/knowledge.py` at 2026-12-01 11:50
+- **Edited** `app/api/knowledge.py` at 2026-12-01 11:49
+- **Edited** `app/knowledge/compiler.py` at 2026-12-01 11:49
+- **Installed** `python -m pip install -q -r <(echo "fastapi>=0.100.0

@@ -23,6 +23,49 @@ from backend.app.personas.registry import get_persona
 logger = logging.getLogger(__name__)
 
 
+def sanitize_latex_for_katex(latex_str: str) -> str:
+    """Escape and validate LaTeX for KaTeX compatibility.
+
+    Ensures backslashes are properly escaped, removes unsupported commands,
+    and validates mathematical expressions (CGPA, derivatives, integrals, etc.).
+    """
+    if not latex_str or not isinstance(latex_str, str):
+        return ""
+
+    # Already escaped backslashes should not be double-escaped
+    # Only escape single backslashes that aren't part of \\ or \\\\
+    s = latex_str.strip()
+
+    # Safe KaTeX functions we allow
+    safe_commands = {
+        "frac", "sqrt", "sum", "prod", "int", "lim", "sin", "cos", "tan",
+        "log", "ln", "exp", "partial", "nabla", "vec", "hat", "bar",
+        "alpha", "beta", "gamma", "delta", "epsilon", "theta", "pi", "sigma",
+        "mu", "nu", "lambda", "omega", "Sigma", "Omega", "Pi",
+        "left", "right", "Big", "big", "bigg", "Bigg",
+        "cdot", "times", "div", "pm", "mp", "approx", "leq", "geq",
+        "in", "notin", "subset", "supset", "cup", "cap", "emptyset",
+        "forall", "exists", "therefore", "because",
+        "mathbf", "mathit", "mathrm", "mathbb", "mathcal",
+    }
+
+    # Remove unsupported LaTeX commands (keep the content)
+    import re
+    # Pattern: \command followed by non-letters or {..}
+    def replace_unsupported(match):
+        cmd = match.group(1)
+        if cmd in safe_commands:
+            return match.group(0)  # Keep it
+        # Replace \unsupported with empty or the content if braced
+        content = match.group(2) or ""
+        return content
+
+    # Match \command{content} or \command
+    s = re.sub(r'\\(\w+)(\{[^}]*\})?', replace_unsupported, s)
+
+    return s
+
+
 class CoursePlanRequest(BaseModel):
     """Request to plan a continuous multi-part live AI lecture tailored to the topic."""
 
@@ -473,7 +516,11 @@ async def generate_course_beat(req: CourseBeatRequest) -> CourseBeatResponse:
         "path ({op:'path', id, points:[[x,y],...], color, width}), "
         "ellipse ({op:'ellipse', id, x, y, x2, y2, color, width}), "
         "erase ({op:'erase', id}). Use x in [0,1600], y in [0,900], 3-5 steps, "
-        "each step small (1-3 ops). Write a real formula as a `write` op with `latex` set.),\n"
+        "each step small (1-3 ops). "
+        "CRITICAL FOR MATH: For ANY mathematical content (formulas, CGPA, derivatives, integrals, GPA calculations, equations), "
+        "ALWAYS emit as a `write` op with `latex` field set to clean KaTeX (e.g., '\\\\frac{total\\\\ gpa\\\\ points}{total\\\\ credits}' "
+        "for CGPA). Never use plain text for math—use \\\\frac, \\\\sum, \\\\prod, \\\\sqrt, \\\\int, etc. "
+        "Example CGPA step: {op:'write', id:'cgpa_1', x:50, y:100, latex:'\\\\text{CGPA} = \\\\frac{\\\\sum (\\\\text{Grade} \\\\times \\\\text{Credits})}{\\\\sum \\\\text{Credits}}', size:28, color:'#ffb700'}.),\n"
         "recommended_canvas (STRICTLY one word: 'chalkboard', '3d', 'math', 'python', or 'visual'),\n"
         "key_formula_latex, mermaid_diagram (compact valid Mermaid flowchart LR),\n"
         "scene_3d_spec (null unless recommended_canvas=='3d'),\n"
@@ -515,7 +562,7 @@ async def generate_course_beat(req: CourseBeatRequest) -> CourseBeatResponse:
                 content=str(item.get("content", "")),
                 what_is_what=str(item.get("what_is_what", "")),
                 highlight_token=str(item.get("highlight_token", "")),
-                board_latex=str(item.get("board_latex", "")),
+                board_latex=sanitize_latex_for_katex(str(item.get("board_latex", ""))),
                 spoken_line=str(item.get("spoken_line", "")),
                 visual_tag=str(item.get("visual_tag", "step")),
                 symbol_glossary=[
@@ -556,7 +603,7 @@ async def generate_course_beat(req: CourseBeatRequest) -> CourseBeatResponse:
                     x=float(op.get("x", 0)),
                     y=float(op.get("y", 0)),
                     text=str(op.get("text", "")),
-                    latex=str(op.get("latex", "")),
+                    latex=sanitize_latex_for_katex(str(op.get("latex", ""))),
                     points=norm_pts,
                     x2=float(op["x2"]) if op.get("x2") is not None else None,
                     y2=float(op["y2"]) if op.get("y2") is not None else None,

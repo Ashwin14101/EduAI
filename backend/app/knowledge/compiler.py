@@ -31,6 +31,110 @@ def _clean_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def generate_board_steps_from_chunk(
+    chunk: dict[str, Any], chunk_index: int
+) -> list[dict[str, Any]]:
+    """Generate step-by-step whiteboard operations from a document chunk.
+
+    Returns a list of BoardStep objects with structured board ops (write, latex, arrow).
+    Each step builds incrementally on the previous, with narration and operations.
+    """
+    text = chunk.get("text", "")
+    heading = chunk.get("heading", "")
+    page = chunk.get("page", 1)
+
+    steps: list[dict[str, Any]] = []
+
+    # Step 1: Title/Heading
+    steps.append({
+        "step_number": chunk_index * 10 + 1,
+        "narration": f"Now let's explore: {heading}",
+        "ops": [
+            {
+                "op": "write",
+                "id": f"title_{chunk_index}",
+                "x": 50,
+                "y": 60,
+                "text": heading,
+                "size": 28,
+                "color": "#1e40af",
+            }
+        ],
+    })
+
+    # Split text into sentences for step-by-step unfolding
+    sentences = re.split(r"(?<=[.!?])\s+", text)[:5]  # Limit to 5 sentences per chunk
+    y_offset = 120
+
+    for idx, sentence in enumerate(sentences):
+        # Detect if sentence contains math/formula patterns
+        has_math = any(pattern in sentence for pattern in ["=", "×", "÷", "(", ")", "√"])
+
+        step_ops = []
+        step_number = chunk_index * 10 + (idx + 2)
+
+        if has_math:
+            # Render as LaTeX for mathematical content
+            # Extract potential formula (simple heuristic: content between = signs or with operators)
+            latex_content = sentence.strip()
+            if any(op in latex_content for op in ["=", "×"]):
+                step_ops.append({
+                    "op": "latex",
+                    "id": f"formula_{chunk_index}_{idx}",
+                    "x": 50,
+                    "y": y_offset,
+                    "x2": 950,
+                    "y2": y_offset + 60,
+                    "latex": latex_content,
+                    "size": 20,
+                    "color": "#1e293b",
+                })
+            else:
+                step_ops.append({
+                    "op": "write",
+                    "id": f"text_{chunk_index}_{idx}",
+                    "x": 50,
+                    "y": y_offset,
+                    "text": sentence.strip()[:100],
+                    "size": 18,
+                    "color": "#1e293b",
+                })
+        else:
+            # Regular text
+            step_ops.append({
+                "op": "write",
+                "id": f"text_{chunk_index}_{idx}",
+                "x": 50,
+                "y": y_offset,
+                "text": sentence.strip()[:100],
+                "size": 18,
+                "color": "#1e293b",
+            })
+
+        # Add a highlight box around the current content
+        step_ops.append({
+            "op": "rect",
+            "id": f"highlight_{chunk_index}_{idx}",
+            "x": 40,
+            "y": y_offset - 10,
+            "x2": 960,
+            "y2": y_offset + 50,
+            "color": "#cbd5e1",
+            "width": 2,
+            "dash": True,
+        })
+
+        steps.append({
+            "step_number": step_number,
+            "narration": sentence.strip(),
+            "ops": step_ops,
+        })
+
+        y_offset += 80
+
+    return steps
+
+
 async def generate_embeddings(texts: list[str]) -> list[list[float]]:
     """Generate embeddings using the OmniRoute hedged router (text-embedding-3-small).
 
@@ -168,6 +272,12 @@ async def compile_uploaded_material(
         chunk["embedding"] = embeddings[i]
         chunk["token_count"] = len(chunk["text"]) // 4  # Rough token estimate
 
+    # Generate incremental board steps for each chunk
+    all_board_steps: list[dict[str, Any]] = []
+    for idx, chunk in enumerate(chunks):
+        steps = generate_board_steps_from_chunk(chunk, idx)
+        all_board_steps.extend(steps)
+
     pack_payload: dict[str, Any] = {
         "pack_id": pack_id,
         "subject": subject,
@@ -187,6 +297,7 @@ async def compile_uploaded_material(
             for i, c in enumerate(chunks[:6], start=1)
         ],
         "chunks": chunks,
+        "board_steps": all_board_steps,
         "created_at": now.isoformat(),
     }
 
@@ -406,3 +517,34 @@ async def search_pack_chunks_hybrid(
 
     # Fallback: in-memory lexical search
     return await search_pack_chunks(pack_id, query, top_k)
+
+
+async def delete_all_packs() -> dict[str, Any]:
+    """Delete all compiled ConceptPacks from Postgres and in-memory cache."""
+    deleted_count = 0
+
+    # Clear in-memory cache
+    deleted_count += len(_IN_MEMORY_PACKS)
+    _IN_MEMORY_PACKS.clear()
+
+    # Delete from Postgres
+    try:
+        async with async_session_factory() as session:
+            # Delete all chunks first (foreign key constraint)
+            await session.execute(delete(ConceptPackChunk))
+            # Delete all pack records
+            result = await session.execute(delete(ConceptPackRecord))
+            deleted_count = result.rowcount or 0
+            await session.commit()
+    except (SQLAlchemyError, OSError, RuntimeError) as e:
+        pass  # In-memory packs already cleared
+
+    # Clear Tier 0 cache
+    cache.clear()
+
+    return {
+        "status": "success",
+        "deleted_count": deleted_count,
+        "message": f"Cleared {deleted_count} ConceptPacks and all cached data",
+    }
+

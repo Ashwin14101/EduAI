@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "backend/pyproject.toml": {
-    "mtime": 1795886967.824835,
-    "seen": 1795953049.6224551,
-    "ast_hash": "ffb9182383118772cf63c090bbd85263",
+    "mtime": 1796105135.893136,
+    "seen": 1796106472.3888671,
+    "ast_hash": "8c1980e3ce9525418fc509064ac9e918",
     "semantic_hash": ""
   },
   "backend/tests/__init__.py": {
@@ -294,15 +294,15 @@
     "semantic_hash": ""
   },
   "frontend/src/app/layout.tsx": {
-    "mtime": 1796017788.3239567,
-    "seen": 1796038149.463684,
-    "ast_hash": "2341d567c60818dd7446a9fa1c9aecac",
+    "mtime": 1796105712.892125,
+    "seen": 1796106472.389469,
+    "ast_hash": "68bf706f43d351995a943c39b5cba559",
     "semantic_hash": ""
   },
   "frontend/src/app/materials/page.tsx": {
-    "mtime": 1796073257.2337878,
-    "seen": 1796100471.3663979,
-    "ast_hash": "bdf3027694a1528e98be53a9da11ad0f",
+    "mtime": 1796105943.6432364,
+    "seen": 1796106472.3894699,
+    "ast_hash": "a5c1b77ffb9d62d4c4730302e1406da5",
     "semantic_hash": ""
   },
   "frontend/src/app/page.tsx": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "backend/app/api/knowledge.py": {
-    "mtime": 1796038101.4600246,
-    "seen": 1796038149.4607081,
-    "ast_hash": "0747b8aed6777d4fa0383fc035da18ec",
+    "mtime": 1796106018.7904935,
+    "seen": 1796106472.387035,
+    "ast_hash": "fdfc9a81246f4b56de12da30d8543e86",
     "semantic_hash": ""
   },
   "backend/app/api/materials_studio.py": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "backend/app/engine/lecture_conductor.py": {
-    "mtime": 1796070062.7457187,
-    "seen": 1796100471.3645592,
-    "ast_hash": "84bfe757184b7120d668789c3c6c669c",
+    "mtime": 1796106327.7366245,
+    "seen": 1796106472.3878038,
+    "ast_hash": "6c1a85788412f880ba702f9b1bd212a1",
     "semantic_hash": ""
   },
   "backend/app/knowledge/__init__.py": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "backend/app/knowledge/compiler.py": {
-    "mtime": 1796066346.4426932,
-    "seen": 1796100471.364587,
-    "ast_hash": "708e141b4cce5882632b9efabbabb34b",
+    "mtime": 1796105996.035376,
+    "seen": 1796106472.387829,
+    "ast_hash": "f1a8937b3888f25dae33d2f085515220",
     "semantic_hash": ""
   },
   "backend/app/knowledge/seeder.py": {
@@ -660,9 +660,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/board/LiveTeacherBoard.tsx": {
-    "mtime": 1796073164.5188422,
-    "seen": 1796100471.366551,
-    "ast_hash": "ab4d644c0cf0e2030745e02998bc4e27",
+    "mtime": 1796104771.0605862,
+    "seen": 1796106472.389629,
+    "ast_hash": "383dddee97c01d4f25c1eab56624ce38",
     "semantic_hash": ""
   },
   "frontend/src/components/board/TeacherChalkboard.tsx": {
@@ -678,9 +678,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/interview/LiveAvatarCall.tsx": {
-    "mtime": 1796070063.0295243,
-    "seen": 1796100471.36664,
-    "ast_hash": "7e3d255e70d1d275c9713ab6a7d77e72",
+    "mtime": 1796105854.7743375,
+    "seen": 1796106472.389709,
+    "ast_hash": "b224aedf33601775dbfa86b1c4c4b7df",
     "semantic_hash": ""
   },
   "frontend/src/components/knowledge/SkillDagExplorer.tsx": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/excalidrawBoardBuilder.ts": {
-    "mtime": 1795858334.5731678,
-    "seen": 1795885299.156579,
-    "ast_hash": "ae7e0b8307e7d5c51ba68396328589bf",
+    "mtime": 1796105816.3785436,
+    "seen": 1796106472.390075,
+    "ast_hash": "99136714d99ec7927ca723a62d63a377",
     "semantic_hash": ""
   },
   "frontend/src/lib/talkinghead/lipsync-en.mjs": {
@@ -804,9 +804,9 @@
     "semantic_hash": ""
   },
   "backend/data/cache/custom_roadmaps.json": {
-    "mtime": 1796071789.8877642,
-    "seen": 1796100471.3654988,
-    "ast_hash": "d775a3ea406f2f01552fa679c3fbb6dd",
+    "mtime": 1796105803.8736377,
+    "seen": 1796106472.3886662,
+    "ast_hash": "76e91a72811bd62d70ed15facb65302b",
     "semantic_hash": ""
   },
   "backend/tests/test_repairs_v16.py": {
@@ -900,15 +900,15 @@
     "semantic_hash": ""
   },
   "backend/.claude/memory/MEMORY.md": {
-    "mtime": 1796066779.15482,
-    "seen": 1796100471.3672209,
-    "ast_hash": "acab644299a555caf13942a3c07ef876",
+    "mtime": 1796106336.5536938,
+    "seen": 1796106472.390338,
+    "ast_hash": "ca30ae97b916f041b4e47f9fa26bc2a9",
     "semantic_hash": ""
   },
   "frontend/.claude/memory/MEMORY.md": {
-    "mtime": 1796066794.7135096,
-    "seen": 1796100471.367358,
-    "ast_hash": "7a51a54b91e4f210a8d808c5c50430ca",
+    "mtime": 1796106456.990784,
+    "seen": 1796106472.390464,
+    "ast_hash": "bba52879fb6d7af487ddbecfdec4fb18",
     "semantic_hash": ""
   },
   "docs/screenshots/01_history_button.png": {
@@ -1074,9 +1074,9 @@
     "semantic_hash": ""
   },
   ".claude/memory/MEMORY.md": {
-    "mtime": 1796064542.719816,
-    "seen": 1796100471.367119,
-    "ast_hash": "a2246adcaf1e8ff2747ff9f8792626a0",
+    "mtime": 1796106432.4869156,
+    "seen": 1796106472.390209,
+    "ast_hash": "2b1872a6038b90b7ba61ca5b16105c0f",
     "semantic_hash": ""
   },
   "backend/app/api/revision.py": {
@@ -1089,6 +1089,12 @@
     "mtime": 1796065307.5376308,
     "seen": 1796100471.366035,
     "ast_hash": "9df4632fe2eeb4164f8f8dd32dceaf5f",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/board/BoardStepRenderer.tsx": {
+    "mtime": 1796106432.4514706,
+    "seen": 1796106472.389601,
+    "ast_hash": "011e1d68f4292a9ca6f4572202e3f58c",
     "semantic_hash": ""
   }
 }

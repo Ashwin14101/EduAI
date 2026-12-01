@@ -1,4 +1,8 @@
 ## Session Edits
+- **Edited** `frontend/src/hooks/useReadyPlayerMeAvatar.ts` at 2026-12-01 12:12
+- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:10
+- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:09
+- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 11:57
 - **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 11:10
 - **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:09
 - **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:08
@@ -15,7 +19,3 @@
 - **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:03
 - **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:57
 - **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:56
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:55
-- **Edited** `backend/app/api/ws_router.py` at 2026-11-30 22:54
-- **Edited** `backend/app/api/ws_router.py` at 2026-11-30 22:52
-- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-11-30 20:39

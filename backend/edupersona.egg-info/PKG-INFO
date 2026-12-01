@@ -1,0 +1,26 @@
+Metadata-Version: 2.4
+Name: edupersona
+Version: 0.1.0
+Summary: EduAI — Persona Educator Multi-Subject Continuous AI Educator
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.100.0
+Requires-Dist: uvicorn[standard]>=0.27.0
+Requires-Dist: sqlalchemy[pgvector]<3.0.0,>=2.0.0
+Requires-Dist: aioredis>=2.0.0
+Requires-Dist: pydantic>=2.5.0
+Requires-Dist: latex2sympy2>=0.18.0
+Requires-Dist: sympy>=1.12.0
+Provides-Extra: commercial
+Requires-Dist: stripe>=10.0.0; extra == "commercial"
+Requires-Dist: sendgrid>=8.0.0; extra == "commercial"
+Provides-Extra: analytics
+Requires-Dist: hypothesis>=6.0.0; extra == "analytics"
+Requires-Dist: redis>=5.0.1; extra == "analytics"
+Provides-Extra: gamification
+Requires-Dist: httpx>=0.23.0; extra == "gamification"
+Provides-Extra: dev
+Requires-Dist: ruff>=0.1.0; extra == "dev"
+Requires-Dist: mypy>=1.0.0; extra == "dev"
+Requires-Dist: pytest>=7.0.0; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.21.0; extra == "dev"
+Requires-Dist: types-requests; extra == "dev"

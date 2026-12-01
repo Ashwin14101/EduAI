@@ -1,12 +1,12 @@
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "edupersona"
 version = "0.1.0"
 description = "EduAI — Persona Educator Multi-Subject Continuous AI Educator"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.100.0",
     "uvicorn[standard]>=0.27.0",
@@ -42,6 +42,10 @@ dev = [
 
 [project.scripts]
 edupersona = "backend.app.main:app"
+
+[tool.setuptools]
+packages = ["app"]
+package-dir = { "" = "." }
 
 [tool.ruff]
 target-version = "py312"
