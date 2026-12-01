@@ -1,10 +1,10 @@
 /**
  * OneNoteBoard: the OneNote-style frame around a lesson board.
  *
- * It provides the ribbon toolbar, a page list on the left, and a sheet of ruled paper with zoom.
- * The lesson board itself is passed as children. The student's ink (pen, highlighter, eraser and
- * typed notes) is drawn on top of the board in the board's own 1600 x 900 coordinates, so it
- * stays put when the window is resized or zoomed.
+ * It provides the ribbon, a page list on the left, and a sheet of ruled paper with zoom. The lesson
+ * board is passed as children. The student's ink is drawn on top of it in the board's 1600 x 900
+ * coordinates. Each page (lesson step) has its own ink, so going to another page shows that page's
+ * ink. Ink can be selected, moved, restyled and deleted, as in OneNote.
  */
 
 "use client";
@@ -16,16 +16,23 @@ import {
   BOARD_H,
   BOARD_W,
   HIGHLIGHT_COLOR,
+  HIGHLIGHT_WIDTH,
   InkItem,
+  ShapeKind,
+  boundsOf,
   eraseAt,
+  hitTest,
   initialInk,
   inkReducer,
+  moveItem,
+  newInkId,
 } from "@/components/onenote/inkStore";
 
 const FONT = "Caveat, 'Segoe Print', 'Comic Sans MS', cursive";
 const ERASER_RADIUS = 14;
-const HIGHLIGHT_WIDTH = 22;
+const SELECT_RADIUS = 6;
 const HIGHLIGHT_OPACITY = 0.35;
+const MIN_SHAPE_LENGTH = 4;
 
 export interface OneNoteBoardProps {
   pages: OneNotePage[];
@@ -37,6 +44,12 @@ export interface OneNoteBoardProps {
 
 type Point = [number, number];
 
+type Gesture =
+  | { kind: "stroke"; points: Point[] }
+  | { kind: "shape"; shape: ShapeKind; start: Point; end: Point }
+  | { kind: "erase" }
+  | { kind: "move"; id: string; start: Point; delta: Point };
+
 function pathFor(points: Point[]): string {
   return points.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
 }
@@ -45,17 +58,79 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
 }
 
+/** Erase on one page only: items on other pages are never touched. */
+function eraseOnPage(items: InkItem[], page: number, x: number, y: number): InkItem[] {
+  const visible = items.filter((i) => i.page === page);
+  const keep = new Set(eraseAt(visible, x, y, ERASER_RADIUS).map((i) => i.id));
+  return items.filter((i) => i.page !== page || keep.has(i.id));
+}
+
+/** The top-most item on this page under the point. */
+function topmostAt(items: InkItem[], x: number, y: number): InkItem | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (hitTest(items[i], x, y, SELECT_RADIUS)) return items[i];
+  }
+  return undefined;
+}
+
+function renderInk(item: InkItem, key: string): React.ReactNode {
+  if (item.kind === "stroke") {
+    return (
+      <path
+        key={key}
+        d={pathFor(item.points)}
+        fill="none"
+        stroke={item.color}
+        strokeWidth={item.width}
+        strokeOpacity={item.highlight ? HIGHLIGHT_OPACITY : 1}
+        strokeLinecap={item.highlight ? "butt" : "round"}
+        strokeLinejoin="round"
+      />
+    );
+  }
+  if (item.kind === "shape") {
+    const common = { stroke: item.color, strokeWidth: item.width, fill: "none", strokeLinecap: "round" as const };
+    if (item.shape === "line") return <line key={key} x1={item.x1} y1={item.y1} x2={item.x2} y2={item.y2} {...common} />;
+    if (item.shape === "rect") {
+      return (
+        <rect
+          key={key}
+          x={Math.min(item.x1, item.x2)}
+          y={Math.min(item.y1, item.y2)}
+          width={Math.abs(item.x2 - item.x1)}
+          height={Math.abs(item.y2 - item.y1)}
+          {...common}
+        />
+      );
+    }
+    return (
+      <ellipse
+        key={key}
+        cx={(item.x1 + item.x2) / 2}
+        cy={(item.y1 + item.y2) / 2}
+        rx={Math.abs(item.x2 - item.x1) / 2}
+        ry={Math.abs(item.y2 - item.y1) / 2}
+        {...common}
+      />
+    );
+  }
+  return (
+    <text key={key} x={item.x} y={item.y} fontFamily={FONT} fontSize={item.size} fontWeight={item.bold ? 700 : 500} fill={item.color} dominantBaseline="hanging">
+      {item.text}
+    </text>
+  );
+}
+
 export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }: OneNoteBoardProps) {
   const [ink, dispatch] = useReducer(inkReducer, initialInk);
   const [zoom, setZoom] = useState(100);
   const [showPages, setShowPages] = useState(true);
-  const [drawing, setDrawing] = useState<Point[] | null>(null);
-  const [live, setLive] = useState<InkItem[] | null>(null); // the eraser's in-progress result
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [live, setLive] = useState<InkItem[] | null>(null); // the eraser's or mover's in-progress result
   const [pendingText, setPendingText] = useState<Point | null>(null);
   const [draft, setDraft] = useState("");
   const overlayRef = useRef<SVGSVGElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const erasing = useRef(false);
 
   // Focus the text box after the press has finished, so the browser's focus change on
   // mouse-down does not close it straight away.
@@ -65,10 +140,26 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
     return () => window.clearTimeout(id);
   }, [pendingText]);
 
-  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) for undo and redo, as in OneNote. Ignored while typing.
+  // Each page has its own ink: drop the selection when the page changes.
+  useEffect(() => {
+    dispatch({ type: "select", id: null });
+  }, [selected]);
+
+  // Keyboard: Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) for undo and redo, Delete to remove the selection,
+  // Escape to clear it. None of these act while the student is typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || isTyping(e.target)) return;
+      if (isTyping(e.target)) return;
+      if (e.key === "Escape") {
+        dispatch({ type: "select", id: null });
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        dispatch({ type: "deleteSelected" });
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) {
         e.preventDefault();
@@ -94,50 +185,99 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
   };
 
   const liveItems = live ?? ink.items;
+  const pageItems = liveItems.filter((i) => i.page === selected);
+  const pageInkCount = ink.items.filter((i) => i.page === selected).length;
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     const p = toBoard(e.clientX, e.clientY);
     if (!p) return;
-    if (ink.tool === "pen" || ink.tool === "highlighter") {
-      setDrawing([p]);
+    const [x, y] = p;
+    const tool = ink.tool;
+    if (tool === "select") {
+      const hit = topmostAt(ink.items.filter((i) => i.page === selected), x, y);
+      dispatch({ type: "select", id: hit?.id ?? null });
+      if (hit) {
+        setGesture({ kind: "move", id: hit.id, start: p, delta: [0, 0] });
+        setLive(ink.items);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+    } else if (tool === "pen" || tool === "highlighter") {
+      setGesture({ kind: "stroke", points: [p] });
       e.currentTarget.setPointerCapture?.(e.pointerId);
-    } else if (ink.tool === "eraser") {
-      erasing.current = true;
-      setLive(eraseAt(ink.items, p[0], p[1], ERASER_RADIUS));
+    } else if (tool === "eraser") {
+      setGesture({ kind: "erase" });
+      setLive(eraseOnPage(ink.items, selected, x, y));
       e.currentTarget.setPointerCapture?.(e.pointerId);
-    } else if (ink.tool === "text") {
+    } else if (tool === "text") {
       setPendingText(p);
       setDraft("");
+    } else {
+      const shape: ShapeKind = tool === "line" ? "line" : tool === "rect" ? "rect" : "ellipse";
+      setGesture({ kind: "shape", shape, start: p, end: p });
+      e.currentTarget.setPointerCapture?.(e.pointerId);
     }
   };
 
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const p = toBoard(e.clientX, e.clientY);
-    if (!p) return;
-    if (drawing) setDrawing((prev) => (prev ? [...prev, p] : prev));
-    if (erasing.current) setLive((prev) => eraseAt(prev ?? ink.items, p[0], p[1], ERASER_RADIUS));
+    if (!p || !gesture) return;
+    if (gesture.kind === "stroke") {
+      setGesture({ ...gesture, points: [...gesture.points, p] });
+    } else if (gesture.kind === "shape") {
+      setGesture({ ...gesture, end: p });
+    } else if (gesture.kind === "erase") {
+      setLive(eraseOnPage(live ?? ink.items, selected, p[0], p[1]));
+    } else {
+      const delta: Point = [p[0] - gesture.start[0], p[1] - gesture.start[1]];
+      setGesture({ ...gesture, delta });
+      setLive(ink.items.map((i) => (i.id === gesture.id ? moveItem(i, delta[0], delta[1]) : i)));
+    }
   };
 
   const onPointerUp = () => {
-    if (drawing && drawing.length > 1) {
-      const highlight = ink.tool === "highlighter";
-      dispatch({
-        type: "add",
-        item: {
-          kind: "stroke",
-          points: drawing,
-          color: highlight ? HIGHLIGHT_COLOR : ink.penColor,
-          width: highlight ? HIGHLIGHT_WIDTH : ink.penWidth,
-          highlight,
-        },
-      });
+    if (gesture) {
+      if (gesture.kind === "stroke" && gesture.points.length > 1) {
+        const highlight = ink.tool === "highlighter";
+        dispatch({
+          type: "add",
+          item: {
+            id: newInkId(),
+            page: selected,
+            kind: "stroke",
+            points: gesture.points,
+            color: highlight ? HIGHLIGHT_COLOR : ink.penColor,
+            width: highlight ? HIGHLIGHT_WIDTH : ink.penWidth,
+            highlight,
+          },
+        });
+      } else if (gesture.kind === "shape") {
+        const [sx, sy] = gesture.start;
+        const [ex, ey] = gesture.end;
+        if (Math.hypot(ex - sx, ey - sy) > MIN_SHAPE_LENGTH) {
+          dispatch({
+            type: "add",
+            item: {
+              id: newInkId(),
+              page: selected,
+              kind: "shape",
+              shape: gesture.shape,
+              x1: sx,
+              y1: sy,
+              x2: ex,
+              y2: ey,
+              color: ink.penColor,
+              width: ink.penWidth,
+            },
+          });
+        }
+      } else if (gesture.kind === "erase" && live && live.length !== ink.items.length) {
+        dispatch({ type: "replaceItems", items: live });
+      } else if (gesture.kind === "move" && live && (gesture.delta[0] !== 0 || gesture.delta[1] !== 0)) {
+        dispatch({ type: "replaceItems", items: live });
+      }
     }
-    if (erasing.current && live && live.length !== ink.items.length) {
-      dispatch({ type: "replaceItems", items: live });
-    }
-    erasing.current = false;
+    setGesture(null);
     setLive(null);
-    setDrawing(null);
   };
 
   const commitText = () => {
@@ -146,6 +286,8 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
       dispatch({
         type: "add",
         item: {
+          id: newInkId(),
+          page: selected,
           kind: "text",
           x: pendingText[0],
           y: pendingText[1],
@@ -160,8 +302,28 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
     setDraft("");
   };
 
-  const drawingActive = ink.tool !== "select";
-  const shownDrawing = drawing && drawing.length > 1 ? drawing : null;
+  // The preview shown while a shape is being dragged out.
+  const previewShape: InkItem | null =
+    gesture && gesture.kind === "shape"
+      ? {
+          id: "preview",
+          page: selected,
+          kind: "shape",
+          shape: gesture.shape,
+          x1: gesture.start[0],
+          y1: gesture.start[1],
+          x2: gesture.end[0],
+          y2: gesture.end[1],
+          color: ink.penColor,
+          width: ink.penWidth,
+        }
+      : null;
+
+  const selectedItem = ink.selectedId ? pageItems.find((i) => i.id === ink.selectedId) : undefined;
+  const outline = selectedItem ? boundsOf(selectedItem) : null;
+
+  const cursor =
+    ink.tool === "text" ? "text" : ink.tool === "eraser" ? "cell" : ink.tool === "select" ? "default" : "crosshair";
 
   return (
     <div
@@ -178,12 +340,14 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
       <OneNoteRibbon
         ink={ink}
         dispatch={dispatch}
+        page={selected}
         zoom={zoom}
         onZoom={(z) => setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)))}
         showPages={showPages}
         onTogglePages={() => setShowPages((v) => !v)}
         canUndo={ink.past.length > 0}
         canRedo={ink.future.length > 0}
+        pageInkCount={pageInkCount}
       />
 
       <div style={{ display: "flex", minHeight: "480px", height: "min(78vh, 780px)" }}>
@@ -207,69 +371,35 @@ export function OneNoteBoard({ pages, selected, onSelect, pagesLabel, children }
             backgroundAttachment: "local",
           }}
         >
-
           <div style={{ width: `${zoom}%`, margin: "24px auto 32px", position: "relative" }}>
             {children}
 
-            {/* Ink layer: receives pointer input only when a drawing tool is selected */}
+            {/* Ink layer, in the board's own coordinates */}
             <svg
               ref={overlayRef}
               viewBox={`0 0 ${BOARD_W} ${BOARD_H}`}
               preserveAspectRatio="xMidYMid meet"
-              onMouseDown={(e) => {
-                if (drawingActive) e.preventDefault(); // keep focus in the text box while placing text
-              }}
+              onMouseDown={(e) => e.preventDefault()} // keep focus in the text box and avoid text selection on drag
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerLeave={onPointerUp}
               aria-label="Student ink"
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                pointerEvents: drawingActive ? "auto" : "none",
-                cursor: ink.tool === "text" ? "text" : ink.tool === "eraser" ? "cell" : drawingActive ? "crosshair" : "default",
-                touchAction: "none",
-              }}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", cursor, touchAction: "none" }}
             >
-              {liveItems.map((item, i) =>
-                item.kind === "stroke" ? (
-                  <path
-                    key={i}
-                    d={pathFor(item.points)}
-                    fill="none"
-                    stroke={item.color}
-                    strokeWidth={item.width}
-                    strokeOpacity={item.highlight ? HIGHLIGHT_OPACITY : 1}
-                    strokeLinecap={item.highlight ? "butt" : "round"}
-                    strokeLinejoin="round"
-                  />
-                ) : (
-                  <text
-                    key={i}
-                    x={item.x}
-                    y={item.y}
-                    fontFamily={FONT}
-                    fontSize={item.size}
-                    fontWeight={item.bold ? 700 : 500}
-                    fill={item.color}
-                    dominantBaseline="hanging"
-                  >
-                    {item.text}
-                  </text>
-                )
-              )}
-              {shownDrawing ? (
-                <path
-                  d={pathFor(shownDrawing)}
+              {pageItems.map((item) => renderInk(item, item.id))}
+              {previewShape ? renderInk(previewShape, "preview") : null}
+              {outline ? (
+                <rect
+                  x={outline.left - 6}
+                  y={outline.top - 6}
+                  width={outline.right - outline.left + 12}
+                  height={outline.bottom - outline.top + 12}
                   fill="none"
-                  stroke={ink.tool === "highlighter" ? HIGHLIGHT_COLOR : ink.penColor}
-                  strokeWidth={ink.tool === "highlighter" ? HIGHLIGHT_WIDTH : ink.penWidth}
-                  strokeOpacity={ink.tool === "highlighter" ? HIGHLIGHT_OPACITY : 1}
-                  strokeLinecap={ink.tool === "highlighter" ? "butt" : "round"}
-                  strokeLinejoin="round"
+                  stroke="#7719aa"
+                  strokeWidth={2}
+                  strokeDasharray="8 6"
+                  pointerEvents="none"
                 />
               ) : null}
               {pendingText ? <circle cx={pendingText[0]} cy={pendingText[1]} r={6} fill={ink.textColor} opacity={0.4} /> : null}

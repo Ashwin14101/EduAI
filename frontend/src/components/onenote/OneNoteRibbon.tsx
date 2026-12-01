@@ -1,26 +1,29 @@
 /**
- * OneNoteRibbon: the toolbar above the board, laid out like OneNote's Home tab.
+ * OneNoteRibbon: the toolbar above the board, with OneNote's tabs (Home, Insert, Draw, View).
  *
- * Controls are grouped (Tools, Pen, Text, Edit, View) with a small caption under each group.
- * The active tool, colour and size are highlighted. Colours and sizes apply to new ink; they do
- * not restyle ink already on the board.
+ * Pen and text controls apply to the selected ink if something is selected, and otherwise set the
+ * style of new ink. The active tool, colour and size are highlighted. Each tab shows its own groups.
  */
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Bold,
+  Circle,
   Eraser,
   Highlighter,
   Maximize2,
+  Minus,
   MousePointer2,
   PanelLeft,
   PenTool,
   Plus,
   Redo2,
-  Minus,
+  Slash,
+  Square,
   Trash2,
   Type,
   Undo2,
+  XCircle,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -40,15 +43,26 @@ export const ZOOM_MIN = 60;
 export const ZOOM_MAX = 160;
 export const ZOOM_STEP = 10;
 
+type RibbonTab = "home" | "insert" | "draw" | "view";
+
+const TABS: { id: RibbonTab; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "insert", label: "Insert" },
+  { id: "draw", label: "Draw" },
+  { id: "view", label: "View" },
+];
+
 export interface OneNoteRibbonProps {
   ink: InkState;
   dispatch: React.Dispatch<InkAction>;
+  page: number;
   zoom: number;
   onZoom: (zoom: number) => void;
   showPages: boolean;
   onTogglePages: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  pageInkCount: number;
 }
 
 const ACCENT = "#7719aa";
@@ -102,14 +116,19 @@ function Group({ caption, children }: { caption: string; children: React.ReactNo
 export function OneNoteRibbon({
   ink,
   dispatch,
+  page,
   zoom,
   onZoom,
   showPages,
   onTogglePages,
   canUndo,
   canRedo,
+  pageInkCount,
 }: OneNoteRibbonProps) {
-  const tool = (value: InkTool, label: string, icon: React.ReactNode) => (
+  const [tab, setTab] = useState<RibbonTab>("home");
+  const hasSelection = ink.selectedId !== null;
+
+  const toolButton = (value: InkTool, label: string, icon: React.ReactNode) => (
     <button
       key={value}
       type="button"
@@ -125,7 +144,7 @@ export function OneNoteRibbon({
 
   const swatch = (color: string, name: string, selected: boolean, onPick: () => void) => (
     <button
-      key={color}
+      key={`${name}-${color}`}
       type="button"
       aria-label={`${name} ink`}
       aria-pressed={selected}
@@ -144,104 +163,104 @@ export function OneNoteRibbon({
     />
   );
 
-  return (
-    <div style={{ background: CHROME, borderBottom: `1px solid ${BORDER}` }} role="toolbar" aria-label="Board tools">
-      <div style={{ display: "flex", alignItems: "flex-end", gap: "18px", padding: "4px 12px 0" }}>
-        <span
-          style={{
-            fontSize: "13px",
-            fontWeight: 600,
-            color: ACCENT,
-            borderBottom: `2px solid ${ACCENT}`,
-            padding: "4px 2px 6px",
-          }}
+  const textSizeButtons = (
+    <div style={rowStyle}>
+      <button
+        type="button"
+        aria-label="Smaller text"
+        title="Smaller text"
+        disabled={ink.textSize <= TEXT_SIZE_MIN}
+        onClick={() => dispatch({ type: "setTextSize", size: ink.textSize - TEXT_SIZE_STEP })}
+        style={iconButton(false, ink.textSize <= TEXT_SIZE_MIN)}
+      >
+        <Minus size={14} />
+      </button>
+      <span aria-label="Text size" style={{ minWidth: "34px", textAlign: "center", fontSize: "13px", color: "#323130" }}>
+        {ink.textSize}
+      </span>
+      <button
+        type="button"
+        aria-label="Larger text"
+        title="Larger text"
+        disabled={ink.textSize >= TEXT_SIZE_MAX}
+        onClick={() => dispatch({ type: "setTextSize", size: ink.textSize + TEXT_SIZE_STEP })}
+        style={iconButton(false, ink.textSize >= TEXT_SIZE_MAX)}
+      >
+        <Plus size={14} />
+      </button>
+      <button type="button" aria-label="Bold" aria-pressed={ink.textBold} title="Bold" onClick={() => dispatch({ type: "toggleBold" })} style={iconButton(ink.textBold)}>
+        <Bold size={15} />
+      </button>
+    </div>
+  );
+
+  const penSwatches = (
+    <div style={rowStyle}>
+      {INK_COLORS.map((c) =>
+        swatch(c.value, c.name, ink.penColor === c.value && ink.tool === "pen", () => dispatch({ type: "setPenColor", color: c.value }))
+      )}
+      {swatch(HIGHLIGHT_COLOR, "Highlighter yellow", ink.tool === "highlighter", () => dispatch({ type: "setTool", tool: "highlighter" }))}
+    </div>
+  );
+
+  const penWidthButtons = (
+    <div style={rowStyle}>
+      {PEN_WIDTHS.map((w) => (
+        <button
+          key={w}
+          type="button"
+          aria-label={`Pen thickness ${w}`}
+          aria-pressed={ink.penWidth === w}
+          title={`Thickness ${w}`}
+          onClick={() => dispatch({ type: "setPenWidth", width: w })}
+          style={{ ...iconButton(ink.penWidth === w), width: "32px" }}
         >
-          Home
-        </span>
-      </div>
+          <span style={{ display: "block", width: "18px", height: `${w}px`, background: "currentColor", borderRadius: "2px" }} />
+        </button>
+      ))}
+    </div>
+  );
 
-      <div style={{ display: "flex", alignItems: "stretch", flexWrap: "wrap", borderTop: `1px solid ${BORDER}`, background: "#faf9f8" }}>
-        <Group caption="Tools">
-          {tool("select", "Select", <MousePointer2 size={16} />)}
-          {tool("pen", "Pen", <PenTool size={16} />)}
-          {tool("highlighter", "Highlighter", <Highlighter size={16} />)}
-          {tool("eraser", "Eraser", <Eraser size={16} />)}
-          {tool("text", "Type text", <Type size={16} />)}
+  const textColorSwatches = (
+    <div style={rowStyle}>
+      {INK_COLORS.map((c) => swatch(c.value, `Text ${c.name.toLowerCase()}`, ink.textColor === c.value, () => dispatch({ type: "setTextColor", color: c.value })))}
+    </div>
+  );
+
+  const zoomControls = (
+    <div style={rowStyle}>
+      <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(zoom - ZOOM_STEP)} style={iconButton(false, zoom <= ZOOM_MIN)}>
+        <ZoomOut size={16} />
+      </button>
+      <button
+        type="button"
+        aria-label="Reset zoom to 100 percent"
+        title="Fit to width (100%)"
+        onClick={() => onZoom(100)}
+        style={{ ...iconButton(zoom === 100), width: "auto", padding: "0 8px", fontSize: "13px" }}
+      >
+        {zoom}%
+      </button>
+      <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(zoom + ZOOM_STEP)} style={iconButton(false, zoom >= ZOOM_MAX)}>
+        <ZoomIn size={16} />
+      </button>
+      <button type="button" aria-label="Fit to width" title="Fit to width" onClick={() => onZoom(100)} style={iconButton(false)}>
+        <Maximize2 size={15} />
+      </button>
+    </div>
+  );
+
+  let content: React.ReactNode;
+  if (tab === "home") {
+    content = (
+      <>
+        <Group caption="Select">
+          {toolButton("select", "Select and move ink", <MousePointer2 size={16} />)}
         </Group>
-
-        <Group caption="Pen">
-          <div style={rowStyle}>
-            {INK_COLORS.map((c) =>
-              swatch(c.value, c.name, ink.penColor === c.value && ink.tool === "pen", () =>
-                dispatch({ type: "setPenColor", color: c.value })
-              )
-            )}
-            {swatch(HIGHLIGHT_COLOR, "Highlighter yellow", ink.tool === "highlighter", () =>
-              dispatch({ type: "setTool", tool: "highlighter" })
-            )}
-          </div>
-          <div style={rowStyle}>
-            {PEN_WIDTHS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                aria-label={`Pen thickness ${w}`}
-                aria-pressed={ink.penWidth === w}
-                title={`Thickness ${w}`}
-                onClick={() => dispatch({ type: "setPenWidth", width: w })}
-                style={{ ...iconButton(ink.penWidth === w), width: "32px" }}
-              >
-                <span style={{ display: "block", width: "18px", height: `${w}px`, background: "currentColor", borderRadius: "2px" }} />
-              </button>
-            ))}
-          </div>
-        </Group>
-
         <Group caption="Text">
-          <div style={rowStyle}>
-            <button
-              type="button"
-              aria-label="Smaller text"
-              title="Smaller text"
-              disabled={ink.textSize <= TEXT_SIZE_MIN}
-              onClick={() => dispatch({ type: "setTextSize", size: ink.textSize - TEXT_SIZE_STEP })}
-              style={iconButton(false, ink.textSize <= TEXT_SIZE_MIN)}
-            >
-              <Minus size={14} />
-            </button>
-            <span aria-label="Text size" style={{ minWidth: "34px", textAlign: "center", fontSize: "13px", color: "#323130" }}>
-              {ink.textSize}
-            </span>
-            <button
-              type="button"
-              aria-label="Larger text"
-              title="Larger text"
-              disabled={ink.textSize >= TEXT_SIZE_MAX}
-              onClick={() => dispatch({ type: "setTextSize", size: ink.textSize + TEXT_SIZE_STEP })}
-              style={iconButton(false, ink.textSize >= TEXT_SIZE_MAX)}
-            >
-              <Plus size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="Bold"
-              aria-pressed={ink.textBold}
-              title="Bold"
-              onClick={() => dispatch({ type: "toggleBold" })}
-              style={iconButton(ink.textBold)}
-            >
-              <Bold size={15} />
-            </button>
-          </div>
-          <div style={rowStyle}>
-            {INK_COLORS.map((c) =>
-              swatch(c.value, `Text ${c.name.toLowerCase()}`, ink.textColor === c.value, () =>
-                dispatch({ type: "setTextColor", color: c.value })
-              )
-            )}
-          </div>
+          {textSizeButtons}
+          {textColorSwatches}
         </Group>
-
         <Group caption="Edit">
           <div style={rowStyle}>
             <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => dispatch({ type: "undo" })} style={iconButton(false, !canUndo)}>
@@ -252,49 +271,98 @@ export function OneNoteRibbon({
             </button>
             <button
               type="button"
-              aria-label="Clear ink"
-              title="Clear the ink you added (undoable)"
-              disabled={ink.items.length === 0}
-              onClick={() => dispatch({ type: "clear" })}
-              style={iconButton(false, ink.items.length === 0)}
+              aria-label="Delete selected ink"
+              title="Delete the selected ink (Delete key)"
+              disabled={!hasSelection}
+              onClick={() => dispatch({ type: "deleteSelected" })}
+              style={iconButton(false, !hasSelection)}
             >
               <Trash2 size={16} />
             </button>
+            <button
+              type="button"
+              aria-label="Clear this page's ink"
+              title="Clear all the ink on this page (undoable)"
+              disabled={pageInkCount === 0}
+              onClick={() => dispatch({ type: "clearPage", page })}
+              style={iconButton(false, pageInkCount === 0)}
+            >
+              <XCircle size={16} />
+            </button>
           </div>
         </Group>
-
-        <Group caption="View">
+      </>
+    );
+  } else if (tab === "insert") {
+    content = (
+      <>
+        <Group caption="Text">{toolButton("text", "Text box", <Type size={16} />)}</Group>
+        <Group caption="Shapes">
           <div style={rowStyle}>
-            <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(zoom - ZOOM_STEP)} style={iconButton(false, zoom <= ZOOM_MIN)}>
-              <ZoomOut size={16} />
-            </button>
-            <button
-              type="button"
-              aria-label="Reset zoom to 100 percent"
-              title="Fit to width (100%)"
-              onClick={() => onZoom(100)}
-              style={{ ...iconButton(zoom === 100), width: "auto", padding: "0 8px", fontSize: "13px" }}
-            >
-              {zoom}%
-            </button>
-            <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(zoom + ZOOM_STEP)} style={iconButton(false, zoom >= ZOOM_MAX)}>
-              <ZoomIn size={16} />
-            </button>
-            <button type="button" aria-label="Fit to width" title="Fit to width" onClick={() => onZoom(100)} style={iconButton(false)}>
-              <Maximize2 size={15} />
-            </button>
-            <button
-              type="button"
-              aria-label="Show page list"
-              aria-pressed={showPages}
-              title="Show or hide the page list"
-              onClick={onTogglePages}
-              style={iconButton(showPages)}
-            >
-              <PanelLeft size={16} />
-            </button>
+            {toolButton("line", "Line", <Slash size={16} />)}
+            {toolButton("rect", "Rectangle", <Square size={16} />)}
+            {toolButton("ellipse", "Ellipse", <Circle size={16} />)}
           </div>
         </Group>
+      </>
+    );
+  } else if (tab === "draw") {
+    content = (
+      <>
+        <Group caption="Tools">
+          <div style={rowStyle}>
+            {toolButton("pen", "Pen", <PenTool size={16} />)}
+            {toolButton("highlighter", "Highlighter", <Highlighter size={16} />)}
+            {toolButton("eraser", "Eraser", <Eraser size={16} />)}
+          </div>
+        </Group>
+        <Group caption="Pen">
+          {penSwatches}
+          {penWidthButtons}
+        </Group>
+      </>
+    );
+  } else {
+    content = (
+      <>
+        <Group caption="Zoom">{zoomControls}</Group>
+        <Group caption="Pages">
+          <button type="button" aria-label="Show page list" aria-pressed={showPages} title="Show or hide the page list" onClick={onTogglePages} style={iconButton(showPages)}>
+            <PanelLeft size={16} />
+          </button>
+        </Group>
+      </>
+    );
+  }
+
+  return (
+    <div style={{ background: CHROME, borderBottom: `1px solid ${BORDER}` }} role="toolbar" aria-label="Board tools">
+      <div role="tablist" aria-label="Ribbon tabs" style={{ display: "flex", alignItems: "flex-end", gap: "18px", padding: "4px 12px 0" }}>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            style={{
+              fontSize: "13px",
+              fontWeight: 600,
+              color: tab === t.id ? ACCENT : "#323130",
+              background: "transparent",
+              border: "none",
+              borderBottom: tab === t.id ? `2px solid ${ACCENT}` : "2px solid transparent",
+              padding: "4px 2px 6px",
+              cursor: "pointer",
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" style={{ display: "flex", alignItems: "stretch", flexWrap: "wrap", borderTop: `1px solid ${BORDER}`, background: "#faf9f8" }}>
+        {content}
       </div>
     </div>
   );

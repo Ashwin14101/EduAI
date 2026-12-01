@@ -1,9 +1,10 @@
 /**
- * Ink state for the OneNote-style board: the student's pen, highlighter, eraser and typed notes.
+ * Ink state for the OneNote-style board: pen, highlighter, eraser, shapes, typed notes and selection.
  *
- * Everything here is pure (no DOM), so the reducer can be reasoned about on its own. Every
- * finished action is one undo step. A drag with the eraser is one step too, because the board
- * commits it with a single "replaceItems" when the pointer is released.
+ * Everything here is pure (no DOM), so the reducer can be reasoned about on its own. Each item
+ * belongs to one page (a lesson step), so every page has its own ink. Every finished action is one
+ * undo step. A drag with the eraser or a move is one step too: the board commits it with a single
+ * "replaceItems" when the pointer is released.
  *
  * Coordinates are in the board's 1600 x 900 space, so ink stays in place when the window resizes.
  */
@@ -11,8 +12,9 @@
 export const BOARD_W = 1600;
 export const BOARD_H = 900;
 
-export type InkTool = "select" | "pen" | "highlighter" | "eraser" | "text";
+export type InkTool = "select" | "pen" | "highlighter" | "eraser" | "text" | "line" | "rect" | "ellipse";
 export type PenWidth = 2 | 4 | 8;
+export type ShapeKind = "line" | "rect" | "ellipse";
 
 export const INK_COLORS = [
   { name: "Blue", value: "#1e3a8a" },
@@ -23,30 +25,45 @@ export const INK_COLORS = [
 
 export const PEN_WIDTHS: readonly PenWidth[] = [2, 4, 8];
 export const HIGHLIGHT_COLOR = "#facc15";
+export const HIGHLIGHT_WIDTH = 22;
 export const TEXT_SIZE_MIN = 16;
 export const TEXT_SIZE_MAX = 64;
 export const TEXT_SIZE_STEP = 4;
 export const HISTORY_LIMIT = 100;
 
-export interface InkStroke {
+interface InkBase {
+  id: string;
+  page: number;
+  color: string;
+}
+
+export interface InkStroke extends InkBase {
   kind: "stroke";
   points: [number, number][];
-  color: string;
   width: number;
   highlight: boolean;
 }
 
-export interface InkText {
+export interface InkShape extends InkBase {
+  kind: "shape";
+  shape: ShapeKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+}
+
+export interface InkText extends InkBase {
   kind: "text";
   x: number;
   y: number;
   text: string;
   size: number;
   bold: boolean;
-  color: string;
 }
 
-export type InkItem = InkStroke | InkText;
+export type InkItem = InkStroke | InkShape | InkText;
 
 export interface InkState {
   tool: InkTool;
@@ -56,6 +73,7 @@ export interface InkState {
   textBold: boolean;
   textColor: string;
   items: InkItem[];
+  selectedId: string | null;
   past: InkItem[][];
   future: InkItem[][];
 }
@@ -69,9 +87,11 @@ export type InkAction =
   | { type: "setTextColor"; color: string }
   | { type: "add"; item: InkItem }
   | { type: "replaceItems"; items: InkItem[] }
+  | { type: "select"; id: string | null }
+  | { type: "deleteSelected" }
+  | { type: "clearPage"; page: number }
   | { type: "undo" }
-  | { type: "redo" }
-  | { type: "clear" };
+  | { type: "redo" };
 
 export const initialInk: InkState = {
   tool: "pen",
@@ -81,48 +101,133 @@ export const initialInk: InkState = {
   textBold: false,
   textColor: INK_COLORS[0].value,
   items: [],
+  selectedId: null,
   past: [],
   future: [],
 };
+
+let idCounter = 0;
+/** A unique id for a new ink item. */
+export function newInkId(): string {
+  idCounter += 1;
+  return `ink-${Date.now().toString(36)}-${idCounter}`;
+}
 
 /** Commit a new list of items as one undoable step. */
 function commit(state: InkState, items: InkItem[]): InkState {
   if (items === state.items) return state;
   const past = [...state.past, state.items].slice(-HISTORY_LIMIT);
-  return { ...state, items, past, future: [] };
+  const selectedId = state.selectedId && items.some((i) => i.id === state.selectedId) ? state.selectedId : null;
+  return { ...state, items, past, future: [], selectedId };
+}
+
+export interface RestylePatch {
+  color?: string;
+  width?: PenWidth;
+  size?: number;
+  bold?: boolean;
+}
+
+/** Apply a style to one item. "pen" touches strokes and shapes; "text" touches typed notes only. */
+export function restyleItem(item: InkItem, patch: RestylePatch, scope: "pen" | "text"): InkItem {
+  if (scope === "pen" && item.kind !== "text") {
+    const width = patch.width !== undefined && !(item.kind === "stroke" && item.highlight) ? patch.width : item.width;
+    const color = patch.color ?? item.color;
+    return color === item.color && width === item.width ? item : { ...item, color, width };
+  }
+  if (scope === "text" && item.kind === "text") {
+    const next = {
+      ...item,
+      color: patch.color ?? item.color,
+      size: patch.size ?? item.size,
+      bold: patch.bold ?? item.bold,
+    };
+    return next.color === item.color && next.size === item.size && next.bold === item.bold ? item : next;
+  }
+  return item;
+}
+
+function restyleSelected(state: InkState, patch: RestylePatch, scope: "pen" | "text"): InkState {
+  if (!state.selectedId) return state;
+  const id = state.selectedId;
+  const items = state.items.map((item) => (item.id === id ? restyleItem(item, patch, scope) : item));
+  return commit(state, items);
 }
 
 export function inkReducer(state: InkState, action: InkAction): InkState {
   switch (action.type) {
     case "setTool":
       return { ...state, tool: action.tool };
-    case "setPenColor":
-      return { ...state, penColor: action.color, tool: state.tool === "highlighter" ? state.tool : "pen" };
+    case "setPenColor": {
+      const restyled = restyleSelected(state, { color: action.color }, "pen");
+      // Picking a colour switches from the eraser or select to the pen, unless something is selected.
+      const tool = state.selectedId || (state.tool !== "eraser" && state.tool !== "select") ? state.tool : "pen";
+      return { ...restyled, penColor: action.color, tool };
+    }
     case "setPenWidth":
-      return { ...state, penWidth: action.width };
-    case "setTextSize":
-      return { ...state, textSize: Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, action.size)) };
+      return { ...restyleSelected(state, { width: action.width }, "pen"), penWidth: action.width };
+    case "setTextSize": {
+      const size = Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, action.size));
+      return { ...restyleSelected(state, { size }, "text"), textSize: size };
+    }
     case "toggleBold":
-      return { ...state, textBold: !state.textBold };
+      return { ...restyleSelected(state, { bold: !state.textBold }, "text"), textBold: !state.textBold };
     case "setTextColor":
-      return { ...state, textColor: action.color };
+      return { ...restyleSelected(state, { color: action.color }, "text"), textColor: action.color };
     case "add":
       return commit(state, [...state.items, action.item]);
     case "replaceItems":
       return commit(state, action.items);
+    case "select":
+      return { ...state, selectedId: action.id };
+    case "deleteSelected": {
+      if (!state.selectedId) return state;
+      const id = state.selectedId;
+      return commit(state, state.items.filter((i) => i.id !== id));
+    }
+    case "clearPage":
+      return commit(state, state.items.filter((i) => i.page !== action.page));
     case "undo": {
       const previous = state.past[state.past.length - 1];
       if (!previous) return state;
-      return { ...state, items: previous, past: state.past.slice(0, -1), future: [state.items, ...state.future] };
+      return { ...state, items: previous, past: state.past.slice(0, -1), future: [state.items, ...state.future], selectedId: null };
     }
     case "redo": {
       const next = state.future[0];
       if (!next) return state;
-      return { ...state, items: next, past: [...state.past, state.items], future: state.future.slice(1) };
+      return { ...state, items: next, past: [...state.past, state.items], future: state.future.slice(1), selectedId: null };
     }
-    case "clear":
-      return commit(state, []);
   }
+}
+
+function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lengthSquared));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+/** The bounding box of an item, in board units, including its line width. */
+export function boundsOf(item: InkItem): { left: number; top: number; right: number; bottom: number } {
+  if (item.kind === "stroke") {
+    const xs = item.points.map((p) => p[0]);
+    const ys = item.points.map((p) => p[1]);
+    const half = item.width / 2;
+    return { left: Math.min(...xs) - half, top: Math.min(...ys) - half, right: Math.max(...xs) + half, bottom: Math.max(...ys) + half };
+  }
+  if (item.kind === "shape") {
+    const half = item.width / 2;
+    return {
+      left: Math.min(item.x1, item.x2) - half,
+      top: Math.min(item.y1, item.y2) - half,
+      right: Math.max(item.x1, item.x2) + half,
+      bottom: Math.max(item.y1, item.y2) + half,
+    };
+  }
+  // Text: an approximate box. Glyphs average about 0.55 em wide (0.62 when bold).
+  const charWidth = item.size * (item.bold ? 0.62 : 0.55);
+  return { left: item.x, top: item.y, right: item.x + item.text.length * charWidth, bottom: item.y + item.size * 1.25 };
 }
 
 /** True if the point (x, y) touches the item, with `radius` board units of slack. */
@@ -131,13 +236,21 @@ export function hitTest(item: InkItem, x: number, y: number, radius: number): bo
     const reach = item.width / 2 + radius;
     return item.points.some(([px, py]) => Math.hypot(px - x, py - y) <= reach);
   }
-  // Text: an approximate box. Glyphs average about 0.55 em wide (0.62 when bold).
-  const charWidth = item.size * (item.bold ? 0.62 : 0.55);
-  const width = item.text.length * charWidth;
-  return x >= item.x - radius && x <= item.x + width + radius && y >= item.y - radius && y <= item.y + item.size * 1.25 + radius;
+  if (item.kind === "shape" && item.shape === "line") {
+    return distanceToSegment(x, y, item.x1, item.y1, item.x2, item.y2) <= item.width / 2 + radius;
+  }
+  const b = boundsOf(item);
+  return x >= b.left - radius && x <= b.right + radius && y >= b.top - radius && y <= b.bottom + radius;
 }
 
 /** Items that remain after erasing everything the point touches. */
 export function eraseAt(items: InkItem[], x: number, y: number, radius: number): InkItem[] {
   return items.filter((item) => !hitTest(item, x, y, radius));
+}
+
+/** Move an item by (dx, dy) board units. */
+export function moveItem(item: InkItem, dx: number, dy: number): InkItem {
+  if (item.kind === "stroke") return { ...item, points: item.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
+  if (item.kind === "shape") return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+  return { ...item, x: item.x + dx, y: item.y + dy };
 }
