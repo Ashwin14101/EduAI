@@ -19,13 +19,15 @@ type LocalPoint = [number, number];
 interface BoardStroke {
   turn_epoch: number;
   stroke: {
-    tool: "pen" | "latex" | "shape" | "eraser" | "highlighter";
+    tool: "pen" | "latex" | "shape" | "eraser" | "highlighter" | "text" | "line" | "arrow" | "rectangle" | "ellipse" | "freedraw";
     id: string;
     points?: Array<{ x: number; y: number; pressure: number; t: number }>;
     latex?: string;
     text?: string;
     x?: number;
     y?: number;
+    x2?: number;
+    y2?: number;
     width?: number;
     height?: number;
     x2?: number;
@@ -398,6 +400,7 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
                   y: op.y || 120,
                   width: op.width || 2.5,
                   color: op.color || "#ffb700",
+                  layer: "main",
                   text: op.op === "write" ? (op.latex ? `$${op.latex}$` : op.text) : undefined,
                   latex: op.latex,
                   points: op.points ? op.points.map((p: any) => ({ x: p[0], y: p[1] })) : undefined,
