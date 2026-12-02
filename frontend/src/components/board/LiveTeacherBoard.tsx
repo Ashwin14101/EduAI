@@ -729,6 +729,23 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           }}
         >
           <button
+            onClick={() => setRenderMode(m => m === "board_step" ? "excalidraw" : "board_step")}
+            title="Toggle Whiteboard Mode (Step AI vs Excalidraw)"
+            style={{
+              background: renderMode === "board_step" ? "#00d4b8" : "rgba(255,255,255,0.1)",
+              border: "none",
+              color: renderMode === "board_step" ? "#000" : "#fff",
+              padding: "6px 12px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontSize: 11,
+              fontWeight: 600,
+              transition: "all 0.2s",
+            }}
+          >
+            🎨 {renderMode === "board_step" ? "Step Board" : "Excalidraw"}
+          </button>
+          <button
             onClick={() => api.bumpEpoch()}
             title="Force epoch bump (interrupt)"
             style={{
