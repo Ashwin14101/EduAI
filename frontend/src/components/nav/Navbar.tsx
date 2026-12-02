@@ -91,103 +91,31 @@ export function Navbar() {
     setMobileOpen(false);
   }, [pathname]);
 
+  const status = (
+    <div
+      className="app-status"
+      title={online ? "AI tutor is connected" : "AI tutor is offline. Some features use simple fallbacks."}
+    >
+      <span className={`status-dot ${online ? "" : "degraded"}`} />
+      <span>{online ? "AI on" : "AI offline"}</span>
+    </div>
+  );
+
   return (
-    <header className="nav" role="banner">
-      <div className="nav-inner">
-        <Link href="/" className="nav-brand" aria-label="EduAI Home">
-          <div className="nav-logo-mark">E</div>
+    <>
+      {/* Desktop: a left sidebar for moving around the app */}
+      <aside className="app-sidebar" aria-label="Main navigation">
+        <Link href="/" className="app-sidebar-brand" aria-label="EduAI Home">
+          <span className="nav-logo-mark">E</span>
           <span className="nav-brand-text">
             Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
           </span>
         </Link>
 
-        {/* Desktop: grouped icons. Labels show on wide screens; on narrower ones the active item keeps its label. */}
-        <nav className="nav-links" aria-label="Main navigation">
-          {NAV_GROUPS.map((group, gi) => (
-            <React.Fragment key={group.title}>
-              {gi > 0 && <span className="nav-divider" aria-hidden="true" />}
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = active === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={`${item.label}: ${item.hint}`}
-                    aria-label={item.label}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`nav-link ${isActive ? "nav-link-active" : ""}`}
-                  >
-                    <Icon size={15} aria-hidden={true} />
-                    <span className={isActive ? "nav-label nav-label-always" : "nav-label"}>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </React.Fragment>
-          ))}
-        </nav>
-
-        {/* Right actions: connection status and settings */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-          <div
-            title={online ? "AI tutor is connected" : "AI tutor is offline. Some features use simple fallbacks."}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              fontSize: "0.75rem",
-              color: "var(--fg-muted)",
-              padding: "4px 10px",
-              whiteSpace: "nowrap",
-              borderRadius: "999px",
-              border: "1px solid var(--border)",
-              background: "rgba(255,255,255,0.025)",
-            }}
-          >
-            <span className={`status-dot ${online ? "" : "degraded"}`} />
-            <span>{online ? "AI on" : "AI offline"}</span>
-          </div>
-
-          <Link
-            href="/settings"
-            aria-label="Settings"
-            title="Settings"
-            className="btn"
-            style={{ padding: "7px", borderRadius: "999px", borderColor: "var(--border)" }}
-          >
-            <Settings size={15} />
-          </Link>
-
-          <button
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            className="btn nav-mobile-btn"
-            style={{ padding: "7px" }}
-          >
-            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile: the same groups, with icons and hints */}
-      {mobileOpen && (
-        <nav
-          className="nav-drawer"
-          aria-label="Main navigation"
-          style={{
-            borderTop: "1px solid var(--border)",
-            background: "rgba(10, 11, 15, 0.98)",
-            padding: "0.6rem 1rem 1rem",
-            maxHeight: "calc(100vh - 68px)",
-            overflowY: "auto",
-          }}
-        >
+        <div className="app-sidebar-groups">
           {NAV_GROUPS.map((group) => (
-            <div key={group.title} style={{ marginTop: "0.6rem" }}>
-              <div style={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--fg-muted)", padding: "0 12px 4px" }}>
-                {group.title}
-              </div>
+            <div key={group.title} className="app-sidebar-group">
+              <div className="app-sidebar-title">{group.title}</div>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = active === item.href;
@@ -195,22 +123,74 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    title={item.hint}
                     aria-current={isActive ? "page" : undefined}
-                    className={`nav-link ${isActive ? "nav-link-active" : ""}`}
-                    style={{ display: "flex", alignItems: "center", gap: "12px", borderRadius: "10px", padding: "10px 12px" }}
+                    className={`app-sidebar-link ${isActive ? "app-sidebar-link-active" : ""}`}
                   >
-                    <Icon size={18} aria-hidden={true} />
-                    <span style={{ display: "flex", flexDirection: "column" }}>
-                      <span style={{ fontSize: "0.95rem", fontWeight: isActive ? 600 : 500 }}>{item.label}</span>
-                      <span style={{ fontSize: "0.75rem", color: "var(--fg-muted)" }}>{item.hint}</span>
-                    </span>
+                    <Icon size={17} aria-hidden={true} />
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}
             </div>
           ))}
-        </nav>
-      )}
-    </header>
+        </div>
+
+        <div className="app-sidebar-foot">
+          {status}
+          <Link href="/settings" className="app-sidebar-link" aria-label="Settings">
+            <Settings size={17} aria-hidden={true} />
+            <span>Settings</span>
+          </Link>
+        </div>
+      </aside>
+
+      {/* Phone and tablet: a top bar that opens the same menu */}
+      <header className="app-topbar" role="banner">
+        <Link href="/" className="app-sidebar-brand" aria-label="EduAI Home">
+          <span className="nav-logo-mark">E</span>
+          <span className="nav-brand-text">
+            Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
+          </span>
+        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+          {status}
+          <button
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
+            className="btn"
+            style={{ padding: "7px" }}
+          >
+            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
+          </button>
+        </div>
+
+        {mobileOpen && (
+          <nav className="app-drawer" aria-label="Main navigation (menu)">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.title} style={{ marginTop: "0.6rem" }}>
+                <div className="app-sidebar-title">{group.title}</div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = active === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`app-sidebar-link ${isActive ? "app-sidebar-link-active" : ""}`}
+                    >
+                      <Icon size={18} aria-hidden={true} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        )}
+      </header>
+    </>
   );
 }

@@ -17,11 +17,15 @@ import {
   ChevronRight,
   FastForward,
   FileUp,
+  Maximize2,
+  Minimize2,
   Pause,
   PenTool,
   Play,
   Radio,
   Send,
+  Settings2,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Volume2,
@@ -40,6 +44,126 @@ const TutorCharacter3D = dynamic(
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+const topBarStyle: React.CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "8px",
+  padding: "10px 12px",
+  marginBottom: "12px",
+  background: "rgba(15, 18, 28, 0.94)",
+  border: "1px solid rgba(255, 255, 255, 0.1)",
+  borderRadius: "12px",
+};
+
+const questionStyle: React.CSSProperties = {
+  flex: "1 1 320px",
+  minWidth: "220px",
+  background: "#090b12",
+  border: "1px solid rgba(255,255,255,0.16)",
+  borderRadius: "9px",
+  padding: "10px 13px",
+  color: "#f8fafc",
+  fontSize: "0.95rem",
+  outline: "none",
+};
+
+function primaryButton(enabled: boolean): React.CSSProperties {
+  return {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "10px 18px",
+    borderRadius: "9px",
+    background: "#7719aa",
+    border: "1px solid #9333ea",
+    color: "#ffffff",
+    fontSize: "0.92rem",
+    fontWeight: 700,
+    cursor: enabled ? "pointer" : "not-allowed",
+    opacity: enabled ? 1 : 0.5,
+  };
+}
+
+function secondaryButton(disabled: boolean): React.CSSProperties {
+  return {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "10px 14px",
+    borderRadius: "9px",
+    background: "#161b2a",
+    border: "1px solid rgba(255,255,255,0.16)",
+    color: "#e2e8f0",
+    fontSize: "0.88rem",
+    fontWeight: 600,
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? 0.5 : 1,
+  };
+}
+
+const optionsStyle: React.CSSProperties = {
+  width: "100%",
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "12px 22px",
+  paddingTop: "10px",
+  borderTop: "1px solid rgba(255,255,255,0.08)",
+};
+
+const writingStripStyle: React.CSSProperties = {
+  width: "100%",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  paddingTop: "8px",
+  borderTop: "1px solid rgba(255,255,255,0.08)",
+};
+
+const stripButton: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "5px",
+  padding: "6px 11px",
+  borderRadius: "8px",
+  background: "#1e293b",
+  border: "1px solid rgba(255,255,255,0.16)",
+  color: "#f8fafc",
+  fontSize: "0.82rem",
+  cursor: "pointer",
+};
+
+function OptionRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <span style={{ fontSize: "0.74rem", color: "#94a3b8", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</span>
+      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>{children}</div>
+    </div>
+  );
+}
+
+function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      style={{
+        padding: "6px 12px",
+        borderRadius: "999px",
+        background: pressed ? "#ead7f5" : "#161b2a",
+        border: pressed ? "1px solid #7719aa" : "1px solid rgba(255,255,255,0.16)",
+        color: pressed ? "#4c1d6b" : "#cbd5e1",
+        fontSize: "0.83rem",
+        fontWeight: pressed ? 700 : 500,
+        cursor: "pointer",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function OneNoteTutorWorkspace() {
   const agent = useBoardAgent();
 
@@ -53,6 +177,36 @@ export function OneNoteTutorWorkspace() {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [showSidebar, setShowSidebar] = useState(true);
+  const [showOptions, setShowOptions] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const immersive = fullscreen || focusMode;
+
+  // Keep the state in step with the browser (the student may press Esc to leave full screen).
+  useEffect(() => {
+    const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => setFocusMode(false));
+      return;
+    }
+    if (focusMode) {
+      setFocusMode(false);
+      return;
+    }
+    try {
+      if (!stageRef.current?.requestFullscreen) throw new Error("unsupported");
+      await stageRef.current.requestFullscreen();
+    } catch {
+      // The browser refused (or has no full-screen mode): fill the window instead.
+      setFocusMode(true);
+    }
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -173,39 +327,16 @@ export function OneNoteTutorWorkspace() {
 
   return (
     <div style={{ padding: "0.35rem 0.6rem 0.6rem", maxWidth: "100%", margin: "0 auto" }}>
-      {/* Clean Top Control Bar — Zero hardcoding, Zero mode tabs */}
-      <form
-        onSubmit={handleWriteAndExplain}
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "8px",
-          padding: "8px 12px",
-          marginBottom: "10px",
-          background: "rgba(15, 18, 28, 0.9)",
-          border: "1px solid rgba(255, 255, 255, 0.1)",
-          borderRadius: "10px",
-        }}
-      >
+      {/* Simple top bar: one question box and one main button. Other choices live under Options. */}
+      <form onSubmit={handleWriteAndExplain} style={topBarStyle} aria-label="Ask the tutor">
         <input
           id="explain-input"
           type="text"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Ask any math problem, topic, or question to write live on the OneNote board…"
-          aria-label="Topic or question for the AI whiteboard tutor"
-          style={{
-            flex: "1 1 300px",
-            minWidth: "220px",
-            background: "#090b12",
-            border: "1px solid rgba(255,255,255,0.14)",
-            borderRadius: "8px",
-            padding: "8px 12px",
-            color: "#f8fafc",
-            fontSize: "0.9rem",
-            outline: "none",
-          }}
+          placeholder="What do you want to learn? e.g. photosynthesis, or solve 2x + 3 = 11"
+          aria-label="What do you want to learn"
+          style={questionStyle}
         />
 
         <input
@@ -216,235 +347,99 @@ export function OneNoteTutorWorkspace() {
           onChange={handlePdfUpload}
           style={{ display: "none" }}
         />
+
+        <button type="submit" disabled={!canLaunch || uploading} style={primaryButton(canLaunch && !uploading)}>
+          <PenTool size={15} /> Explain
+        </button>
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
-          title="Upload PDF or notes file to explain step-by-step on this board"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 11px",
-            borderRadius: "8px",
-            background: "#161b2a",
-            border: "1px solid rgba(255,255,255,0.14)",
-            color: "#e2e8f0",
-            fontSize: "0.82rem",
-            fontWeight: 500,
-            cursor: uploading ? "wait" : "pointer",
-          }}
+          title="Upload your notes or a PDF, and the tutor will explain it on the board"
+          style={secondaryButton(uploading)}
         >
-          <FileUp size={14} />
-          {uploading ? "Reading PDF…" : "Upload PDF"}
+          <FileUp size={15} /> {uploading ? "Reading…" : "Upload notes"}
         </button>
-
-        <select
-          value={level}
-          onChange={(e) => setLevel(e.target.value as ExplainLevel)}
-          aria-label="Explanation depth"
-          style={{
-            background: "#090b12",
-            border: "1px solid rgba(255,255,255,0.14)",
-            borderRadius: "8px",
-            padding: "8px 10px",
-            color: "#e2e8f0",
-            fontSize: "0.82rem",
-          }}
-        >
-          <option value="beginner">Intuitive</option>
-          <option value="intermediate">Standard</option>
-          <option value="advanced">Rigorous</option>
-        </select>
-
-        {packs.length > 0 ? (
-          <select
-            value={activePackId}
-            onChange={(e) => setActivePackId(e.target.value)}
-            aria-label="Attached document"
-            style={{
-              maxWidth: "180px",
-              background: "#090b12",
-              border: "1px solid rgba(255,255,255,0.14)",
-              borderRadius: "8px",
-              padding: "8px 10px",
-              color: activePackId ? "#5eead4" : "#94a3b8",
-              fontSize: "0.82rem",
-            }}
-          >
-            <option value="">No attached PDF</option>
-            {packs.map((p) => (
-              <option key={p.pack_id} value={p.pack_id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={!canLaunch || uploading}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 14px",
-            borderRadius: "8px",
-            background: "#7719aa",
-            border: "1px solid #9333ea",
-            color: "#ffffff",
-            fontSize: "0.84rem",
-            fontWeight: 600,
-            cursor: canLaunch ? "pointer" : "not-allowed",
-            opacity: canLaunch ? 1 : 0.5,
-          }}
-        >
-          <PenTool size={14} />
-          Write &amp; Explain
-        </button>
-
         <button
           type="button"
           onClick={handleStartLecture}
           disabled={!canLaunch || uploading}
-          title="Start a continuous hands-free lecture writing naturally down this OneNote sheet"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "8px 13px",
-            borderRadius: "8px",
-            background: agent.lectureActive ? "#0f766e" : "#111827",
-            border: "1px solid #00d4b8",
-            color: "#5eead4",
-            fontSize: "0.84rem",
-            fontWeight: 600,
-            cursor: canLaunch ? "pointer" : "not-allowed",
-            opacity: canLaunch ? 1 : 0.5,
-          }}
+          title="A hands-free lecture that writes continuously on the board"
+          style={secondaryButton(!canLaunch || uploading)}
         >
-          <Sparkles size={14} />
-          Live Lecture
+          <Sparkles size={15} /> Lecture
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowOptions((v) => !v)}
+          aria-expanded={showOptions}
+          style={secondaryButton(false)}
+        >
+          <SlidersHorizontal size={15} /> Options
         </button>
 
-        {/* Playback Controls when writing/lecturing */}
-        {isBusy ? (
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginLeft: "auto" }}>
-            <button
-              type="button"
-              onClick={agent.togglePause}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "6px 10px",
-                borderRadius: "7px",
-                background: "#1e293b",
-                border: "1px solid rgba(255,255,255,0.14)",
-                color: "#f8fafc",
-                fontSize: "0.78rem",
-                cursor: "pointer",
-              }}
-            >
-              {agent.isPaused ? <Play size={13} /> : <Pause size={13} />}
-              {agent.isPaused ? "Resume" : "Pause"}
-            </button>
-            <button
-              type="button"
-              onClick={agent.showAllNow}
-              title="Finish current part strokes immediately"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "6px 10px",
-                borderRadius: "7px",
-                background: "#1e293b",
-                border: "1px solid rgba(255,255,255,0.14)",
-                color: "#e2e8f0",
-                fontSize: "0.78rem",
-                cursor: "pointer",
-              }}
-            >
-              <FastForward size={13} />
-              Finish step
-            </button>
-            <button
-              type="button"
-              onClick={agent.stop}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "6px 10px",
-                borderRadius: "7px",
-                background: "#450a0a",
-                border: "1px solid #dc2626",
-                color: "#fecaca",
-                fontSize: "0.78rem",
-                cursor: "pointer",
-              }}
-            >
-              <Square size={12} />
-              Stop
-            </button>
+        {showOptions ? (
+          <div role="group" aria-label="Options" style={optionsStyle}>
+            <OptionRow label="Explain at">
+              {(["beginner", "intermediate", "advanced"] as const).map((value) => (
+                <Choice key={value} pressed={level === value} onClick={() => setLevel(value)}>
+                  {{ beginner: "Simple", intermediate: "Standard", advanced: "Detailed" }[value]}
+                </Choice>
+              ))}
+            </OptionRow>
+            <OptionRow label="Writing speed">
+              {[1, 1.5, 2].map((value) => (
+                <Choice key={value} pressed={agent.playbackSpeed === value} onClick={() => agent.setPlaybackSpeed(value)}>
+                  {value === 1 ? "Normal" : value === 1.5 ? "Fast" : "Very fast"}
+                </Choice>
+              ))}
+            </OptionRow>
+            <OptionRow label="Voice">
+              <Choice pressed={agent.voiceEnabled} onClick={() => agent.setVoiceEnabled(true)}>On</Choice>
+              <Choice pressed={!agent.voiceEnabled} onClick={() => agent.setVoiceEnabled(false)}>Off</Choice>
+            </OptionRow>
+            <OptionRow label="Tutor panel">
+              <Choice pressed={showSidebar} onClick={() => setShowSidebar(true)}>Show</Choice>
+              <Choice pressed={!showSidebar} onClick={() => setShowSidebar(false)}>Hide</Choice>
+            </OptionRow>
+            {packs.length > 0 ? (
+              <OptionRow label="Use my notes">
+                <select
+                  value={activePackId}
+                  onChange={(e) => setActivePackId(e.target.value)}
+                  aria-label="Use my notes"
+                  style={{ ...questionStyle, flex: "0 1 260px", minWidth: 0, padding: "6px 10px", fontSize: "0.85rem" }}
+                >
+                  <option value="">Nothing (use general knowledge)</option>
+                  {packs.map((p) => (
+                    <option key={p.pack_id} value={p.pack_id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </OptionRow>
+            ) : null}
           </div>
         ) : null}
 
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginLeft: isBusy ? "0" : "auto" }}>
-          <button
-            type="button"
-            onClick={cycleSpeed}
-            title="Cycle writing & speech speed"
-            style={{
-              padding: "6px 9px",
-              borderRadius: "7px",
-              background: "#161b2a",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "#cbd5e1",
-              fontSize: "0.78rem",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            {agent.playbackSpeed}x
-          </button>
-          <button
-            type="button"
-            onClick={() => agent.setVoiceEnabled(!agent.voiceEnabled)}
-            title={agent.voiceEnabled ? "Mute tutor voice" : "Enable tutor voice"}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
-              padding: "6px 9px",
-              borderRadius: "7px",
-              background: "#161b2a",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: agent.voiceEnabled ? "#5eead4" : "#94a3b8",
-              fontSize: "0.78rem",
-              cursor: "pointer",
-            }}
-          >
-            {agent.voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            {agent.voiceEnabled ? "Voice On" : "Mute"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSidebar((v) => !v)}
-            style={{
-              padding: "6px 9px",
-              borderRadius: "7px",
-              background: "#161b2a",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "#cbd5e1",
-              fontSize: "0.78rem",
-              cursor: "pointer",
-            }}
-          >
-            {showSidebar ? "Hide Tutor" : "Show Tutor"}
-          </button>
-        </div>
+        {isBusy ? (
+          <div role="status" aria-live="polite" style={writingStripStyle}>
+            <span style={{ color: "#5eead4", fontWeight: 600, fontSize: "0.85rem" }}>
+              {agent.isPaused ? "Paused" : "The tutor is writing…"}
+            </span>
+            <span style={{ flex: 1 }} />
+            <button type="button" onClick={agent.togglePause} style={stripButton}>
+              {agent.isPaused ? <Play size={13} /> : <Pause size={13} />}
+              {agent.isPaused ? "Resume" : "Pause"}
+            </button>
+            <button type="button" onClick={agent.showAllNow} title="Show the rest of this step now" style={stripButton}>
+              <FastForward size={13} /> Skip to end
+            </button>
+            <button type="button" onClick={agent.stop} style={{ ...stripButton, borderColor: "#dc2626", color: "#fecaca" }}>
+              <Square size={12} /> Stop
+            </button>
+          </div>
+        ) : null}
       </form>
 
       {uploadError ? (
@@ -465,7 +460,40 @@ export function OneNoteTutorWorkspace() {
       ) : null}
 
       {/* Unified Single Board + Collapsible Minimal Tutor Sidebar */}
-      <div style={{ display: "flex", gap: "12px", alignItems: "stretch" }}>
+      <div
+        ref={stageRef}
+        style={
+          immersive
+            ? { position: "fixed", inset: 0, zIndex: 400, background: "#05060a", padding: "12px", overflow: "auto", display: "flex", gap: "12px", alignItems: "stretch" }
+            : { position: "relative", display: "flex", gap: "12px", alignItems: "stretch" }
+        }
+      >
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          aria-pressed={immersive}
+          title={immersive ? "Leave full screen (Esc)" : "Full screen for the board and the tutor"}
+          style={{
+            position: "absolute",
+            right: "14px",
+            bottom: "14px",
+            zIndex: 5,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            padding: "7px 12px",
+            borderRadius: "8px",
+            background: "rgba(15, 18, 28, 0.92)",
+            border: "1px solid rgba(255,255,255,0.18)",
+            color: "#e2e8f0",
+            fontSize: "0.8rem",
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          {immersive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          {immersive ? "Exit full screen" : "Full screen"}
+        </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <OneNoteBoard
             pages={pages}

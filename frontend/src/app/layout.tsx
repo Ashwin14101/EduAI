@@ -22,8 +22,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <AmbientBackdrop />
-        <div style={{ position: "relative", zIndex: 1, minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <div className="app-shell" style={{ position: "relative", zIndex: 1 }}>
           <Navbar />
+          <div className="app-content">
           <main id="main-content" style={{ flex: 1 }}>
             {children}
           </main>
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </nav>
             </div>
           </footer>
+          </div>
         </div>
       </body>
     </html>
