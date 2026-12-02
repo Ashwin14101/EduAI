@@ -14,6 +14,10 @@ export const BOARD_H = 900;
 
 export type InkTool = "select" | "pen" | "highlighter" | "eraser" | "text" | "line" | "rect" | "ellipse";
 export type PenWidth = 2 | 4 | 8;
+/** One size control for both pen and text: 0 = small, 1 = medium, 2 = large. */
+export type SizeLevel = 0 | 1 | 2;
+export const SIZE_PEN_WIDTHS: readonly PenWidth[] = [2, 4, 8];
+export const SIZE_TEXT: readonly number[] = [20, 28, 40];
 export type ShapeKind = "line" | "rect" | "ellipse";
 
 export const INK_COLORS = [
@@ -86,6 +90,8 @@ export type InkAction =
   | { type: "setTextSize"; size: number }
   | { type: "toggleBold" }
   | { type: "setTextColor"; color: string }
+  | { type: "setColor"; color: string }
+  | { type: "setSize"; level: SizeLevel }
   | { type: "add"; item: InkItem }
   | { type: "replaceItems"; items: InkItem[] }
   | { type: "select"; id: string | null }
@@ -190,6 +196,23 @@ export function inkReducer(state: InkState, action: InkAction): InkState {
       return { ...restyleSelected(state, { bold: !state.textBold }, "text"), textBold: !state.textBold };
     case "setTextColor":
       return { ...restyleSelected(state, { color: action.color }, "text"), textColor: action.color };
+    case "setColor": {
+      // One colour for the selected ink, and the default for new pen and text, in one undo step.
+      const id = state.selectedId;
+      const items = id ? state.items.map((i) => (i.id === id ? restyleItem(i, { color: action.color }, i.kind === "text" ? "text" : "pen") : i)) : state.items;
+      const changed = items !== state.items ? commit(state, items) : state;
+      const tool = !id && (changed.tool === "eraser" || changed.tool === "select") ? "pen" : changed.tool;
+      return { ...changed, penColor: action.color, textColor: action.color, tool };
+    }
+    case "setSize": {
+      // One size for the selected ink (thickness for strokes and shapes, font size for text), and the default for new ink.
+      const id = state.selectedId;
+      const width = SIZE_PEN_WIDTHS[action.level];
+      const size = SIZE_TEXT[action.level];
+      const items = id ? state.items.map((i) => (i.id === id ? restyleItem(i, { width, size }, i.kind === "text" ? "text" : "pen") : i)) : state.items;
+      const changed = items !== state.items ? commit(state, items) : state;
+      return { ...changed, penWidth: width, textSize: size };
+    }
     case "add":
       return commit(state, [...state.items, action.item]);
     case "replaceItems":

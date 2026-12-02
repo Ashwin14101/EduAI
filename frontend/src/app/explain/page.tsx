@@ -130,7 +130,7 @@ export default function ExplainPage() {
         setMessage(
           `Read ${result.source}: explained ${result.chunks_explained} of ${result.chunks_attempted} sections, ` +
             `covering pages ${result.pages_covered.join(", ")} of ${result.pages_total}.${skipped}${longer} ` +
-            "Press “Next step” to write each one."
+            "Press Next or Space to write each section."
         );
       } else if (mode === "math") {
         const result = await solveMath(clean, level);
@@ -138,15 +138,17 @@ export default function ExplainPage() {
         setLesson(null);
         setMessage(
           `Working ready: ${result.verified_count} of ${result.total_checks} checks passed by the maths engine. ` +
-            "Press “Next step” to write each line."
+            "Press Next line, or Auto-write to watch it."
         );
       } else {
         const result = await explainOnBoard(clean, level);
         setLesson(result);
         setSolution(null);
-        setMessage(`Lesson ready: ${result.steps.length} steps. Press “Next step” to draw each one.`);
+        setMessage(`Lesson ready: ${result.steps.length} steps. Press Next or Space to write each step, or Auto-play to watch it.`);
       }
       setIndex(0);
+      setPaused(false);
+      setAutoPlay(false);
       setRunId((n) => n + 1);
     } catch (err: unknown) {
       setLesson(null);
@@ -291,8 +293,8 @@ export default function ExplainPage() {
                   </button>
                 </>
               ) : (
-                <button type="button" className="btn" disabled={finished} onClick={() => setIndex((i) => Math.min(i + 1, lineCount))}>
-                  Next step →
+                <button type="button" className="btn btn-primary" disabled={!current} onClick={() => setAutoPlay((v) => !v)} title="Move on by itself after each step">
+                  {autoPlay && current ? "❚❚ Stop auto-play" : "▶ Auto-play"}
                 </button>
               )}
               <button type="button" className="btn" onClick={restart}>
@@ -317,6 +319,7 @@ export default function ExplainPage() {
               <BoardStepRenderer
                 embedded
                 history={topicHistory}
+                autoAdvance={autoPlay && current !== null}
                 beat={current}
                 isLoading={false}
                 isPaused={paused}

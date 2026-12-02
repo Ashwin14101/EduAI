@@ -4,12 +4,15 @@
  * Two ways to feed it:
  * - `beat` alone: each new beat is placed on the board as it arrives (used by the live lesson board).
  * - `history` (the steps so far, in order): the board is drawn from the history, so the page list
- *   can jump to any step. Only a step that has just been added is written with the pencil; jumping
- *   back shows the board in full.
+ *   can jump to any step. Only a step that has just been added is written with the pencil.
  *
- * Each beat is placed on a white 1600x900 board by the layout module (no overlaps). The current step
- * is written one character at a time, and the AI narration is shown as a caption beneath. Styling is
- * inline because this project does not load Tailwind.
+ * Controls, kept simple:
+ * - Pause / Resume stops and restarts the pencil.
+ * - Next (or Space): while a step is still being written, the first press finishes it; the next press
+ *   moves on. A line is never cut off mid-word.
+ * - Auto-play (`autoAdvance`): moves on by itself a moment after each step is finished.
+ *
+ * Styling is inline because this project does not load Tailwind.
  */
 
 "use client";
@@ -25,6 +28,8 @@ export interface BoardStepRendererProps {
   history?: Beat[];
   /** Light styling for use inside the OneNote-style frame, instead of the dark lesson panel. */
   embedded?: boolean;
+  /** Move on by itself a moment after each step is finished. */
+  autoAdvance?: boolean;
   isLoading: boolean;
   isPaused: boolean;
   userWaitingForClick: boolean;
@@ -36,16 +41,21 @@ export interface BoardStepRendererProps {
 // One writing unit is one character of text (a formula or arrow is a few units).
 // 45 ms per unit writes about 22 characters a second, close to a person writing by hand.
 const WRITE_UNIT_MS = 45;
+// A short pause after a step is written, before auto-play moves on.
+const AUTO_PAUSE_MS = 1200;
 
 function toPlacement(beat: Beat): { beat_number: number; title: string | undefined; ops: NonNullable<Beat["ops"]> } {
   return { beat_number: beat.beat_number, title: beat.title, ops: beat.ops ?? [] };
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
 }
 
 interface Chrome {
   panel: React.CSSProperties;
   header: React.CSSProperties;
   title: string;
-  muted: string;
   caption: React.CSSProperties;
   captionText: string;
   footer: React.CSSProperties;
@@ -80,12 +90,11 @@ const darkChrome: Chrome = {
     overflow: "hidden",
     fontFamily: "var(--font-sans, system-ui, sans-serif)",
   },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "14px 20px", background: "#12141c", borderBottom: "1px solid #1e293b" },
+  header: { position: "relative", zIndex: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "14px 20px", background: "#12141c", borderBottom: "1px solid #1e293b" },
   title: "#f8fafc",
-  muted: "#94a3b8",
-  caption: { background: "#161924", border: "1px solid #334155", borderRadius: "12px", padding: "12px 16px" },
+  caption: { position: "relative", zIndex: 2, background: "#161924", border: "1px solid #334155", borderRadius: "12px", padding: "12px 16px" },
   captionText: "#e2e8f0",
-  footer: { display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "8px 20px", borderTop: "1px solid #1e293b", fontSize: "12px", color: "#94a3b8" },
+  footer: { position: "relative", zIndex: 2, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "8px 20px", borderTop: "1px solid #1e293b", fontSize: "12px", color: "#94a3b8" },
   pauseButton: { ...button, background: "#1f2230", color: "#e2e8f0" },
   nextButton: { ...button, background: "#00d4b8", color: "#0b0c10" },
 };
@@ -99,12 +108,11 @@ const lightChrome: Chrome = {
     color: "#201f1e",
     fontFamily: "'Segoe UI', system-ui, sans-serif",
   },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "10px 14px", borderBottom: "1px solid #edebe9", background: "#ffffff" },
+  header: { position: "relative", zIndex: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "10px 14px", borderBottom: "1px solid #edebe9", background: "#ffffff" },
   title: "#201f1e",
-  muted: "#605e5c",
-  caption: { background: "#faf9f8", border: "1px solid #edebe9", borderRadius: "8px", padding: "10px 14px" },
+  caption: { position: "relative", zIndex: 2, background: "#faf9f8", border: "1px solid #edebe9", borderRadius: "8px", padding: "10px 14px" },
   captionText: "#201f1e",
-  footer: { display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "6px 14px", borderTop: "1px solid #edebe9", fontSize: "12px", color: "#605e5c", background: "#ffffff" },
+  footer: { position: "relative", zIndex: 2, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "6px 14px", borderTop: "1px solid #edebe9", fontSize: "12px", color: "#605e5c", background: "#ffffff" },
   pauseButton: { ...button, background: "#f3f2f1", color: "#201f1e", border: "1px solid #c8c6c4" },
   nextButton: { ...button, background: "#7719aa", color: "#ffffff" },
 };
@@ -113,6 +121,7 @@ export function BoardStepRenderer({
   beat,
   history,
   embedded = false,
+  autoAdvance = false,
   isLoading,
   isPaused,
   userWaitingForClick,
@@ -142,31 +151,53 @@ export function BoardStepRenderer({
     setPlacedBoard((prev) => placeBeat(prev, toPlacement(beat)));
   }, [beat, currentProgress, history]);
 
-  // Write the current step one unit (character) at a time, like a pencil moving across the board.
   const currentPage = board.pages.length ? board.pages[board.pages.length - 1] : null;
   const totalUnits = beatUnits(currentPage, board.currentBeatStart, board.currentBeatCount);
+  const writing = totalUnits > 0 && revealed < totalUnits;
+  const finished = totalUnits > 0 && revealed >= totalUnits;
 
+  // A new step starts with the first unit. Earlier steps (after jumping back) are shown in full.
   useEffect(() => {
-    // Only a step that was just added is written. In the legacy path every beat is new.
     const isNewStep = history ? history.length > shownStepsRef.current : true;
     shownStepsRef.current = history ? history.length : 0;
-    if (totalUnits <= 0) {
-      setRevealed(0);
-      return;
-    }
-    if (!isNewStep) {
-      setRevealed(totalUnits);
-      return;
-    }
-    let shown = 1;
-    setRevealed(1);
-    const timer = window.setInterval(() => {
-      shown += 1;
-      setRevealed(Math.min(shown, totalUnits));
-      if (shown >= totalUnits) window.clearInterval(timer);
-    }, WRITE_UNIT_MS);
-    return () => window.clearInterval(timer);
+    if (totalUnits <= 0) setRevealed(0);
+    else setRevealed(isNewStep ? 1 : totalUnits);
   }, [board, totalUnits, history]);
+
+  // The pencil: one unit per tick. Pausing simply stops scheduling ticks.
+  useEffect(() => {
+    if (isPaused || totalUnits <= 0 || revealed >= totalUnits) return;
+    const id = window.setTimeout(() => setRevealed((r) => Math.min(r + 1, totalUnits)), WRITE_UNIT_MS);
+    return () => window.clearTimeout(id);
+  }, [isPaused, revealed, totalUnits]);
+
+  // Next: finish the line being written first, then move on. Kept in a ref so the Space key always sees the latest.
+  const nextRef = useRef<() => void>(() => {});
+  nextRef.current = () => {
+    if (writing) setRevealed(totalUnits);
+    else onAdvance();
+  };
+
+  // Auto-play: move on a moment after each step is finished.
+  const advanceRef = useRef(onAdvance);
+  advanceRef.current = onAdvance;
+  useEffect(() => {
+    if (!autoAdvance || isPaused || !finished || !beat) return;
+    const id = window.setTimeout(() => advanceRef.current(), AUTO_PAUSE_MS);
+    return () => window.clearTimeout(id);
+  }, [autoAdvance, isPaused, finished, beat]);
+
+  // Space advances, as the footer says. Only for the history-driven board, so the live teacher board keeps its own keys.
+  useEffect(() => {
+    if (!history) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || isTyping(e.target) || !beat) return;
+      e.preventDefault();
+      nextRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [history, beat]);
 
   if (isLoading) {
     return (
@@ -178,16 +209,22 @@ export function BoardStepRenderer({
 
   if (!beat && board.pages.length === 0) {
     return (
-      <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px", color: chrome.muted }}>
+      <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px", color: "#94a3b8" }}>
         <p style={{ fontSize: "20px", fontWeight: 600, marginBottom: "8px", color: chrome.title }}>Whiteboard ready</p>
         <p style={{ fontSize: "14px" }}>Upload a PDF to generate step-by-step whiteboard notes.</p>
       </div>
     );
   }
 
-  const page = currentPage;
   const percentWritten = totalUnits > 0 ? Math.round((Math.min(revealed, totalUnits) / totalUnits) * 100) : 100;
   const accent = embedded ? "#7719aa" : "#00d4b8";
+
+  let hint = "";
+  if (!beat) hint = "Lesson complete.";
+  else if (isPaused) hint = "Paused. Press Resume to continue.";
+  else if (autoAdvance) hint = "Auto-play is on.";
+  else if (writing) hint = "Press Space or Finish step to finish this line.";
+  else if (userWaitingForClick) hint = "Press Space or Next step to continue.";
 
   return (
     <div style={chrome.panel}>
@@ -202,18 +239,18 @@ export function BoardStepRenderer({
           </div>
         </div>
         <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
-          <button type="button" onClick={() => onPauseToggle(!isPaused)} style={chrome.pauseButton}>
+          <button type="button" onClick={() => onPauseToggle(!isPaused)} style={chrome.pauseButton} aria-pressed={isPaused}>
             {isPaused ? "▶ Resume" : "❚❚ Pause"}
           </button>
-          <button type="button" onClick={onAdvance} style={chrome.nextButton}>
-            Next step →
+          <button type="button" onClick={() => nextRef.current()} style={chrome.nextButton} disabled={!beat && !writing}>
+            {writing ? "Finish line ⏭" : "Next step →"}
           </button>
         </div>
       </div>
 
       {/* Board */}
       <div style={{ flex: embedded ? "none" : 1, padding: embedded ? "14px 14px 8px" : "16px 20px 8px", display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <WhiteboardCanvas page={page} currentBeatStart={board.currentBeatStart} currentBeatCount={board.currentBeatCount} revealed={revealed} />
+        <WhiteboardCanvas page={currentPage} currentBeatStart={board.currentBeatStart} currentBeatCount={board.currentBeatCount} revealed={revealed} />
       </div>
 
       {/* Narration caption: what the teacher is saying for this step */}
@@ -228,12 +265,12 @@ export function BoardStepRenderer({
         </div>
       )}
 
-      {/* Footer: how much of this step is written and the next-step hint */}
+      {/* Footer: how much of this step is written, and what to do next */}
       <div style={chrome.footer}>
         <span>
           Board page {board.pages.length} · this step {percentWritten}% written
         </span>
-        {userWaitingForClick && <span style={{ color: accent, fontWeight: 600 }}>Click “Next step” or press space to continue</span>}
+        {hint && <span style={{ color: accent, fontWeight: 600 }}>{hint}</span>}
       </div>
     </div>
   );
