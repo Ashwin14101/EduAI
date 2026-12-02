@@ -900,3 +900,27 @@ svg {
 .onenote-ink-item {
   animation: inkAppear 200ms var(--ease-out) both;
 }
+
+/* Navigation: icons with labels on wide screens; the active item always shows its label. */
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nav-label {
+  display: none;
+}
+.nav-label-always {
+  display: inline;
+}
+@media (min-width: 1280px) {
+  .nav-label {
+    display: inline;
+  }
+}
+.nav-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 0.35rem;
+}

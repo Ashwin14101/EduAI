@@ -37,18 +37,37 @@ export function MentorHeader({
   subtitle: string;
 }) {
   return (
-    <div style={{ maxWidth: "780px", marginBottom: "2rem" }}>
-      <div className="badge badge-amber" style={{ marginBottom: "0.75rem" }}>
-        {icon} {badge}
+    <header style={{ maxWidth: "780px", marginBottom: "2rem", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+        <span
+          aria-hidden="true"
+          style={{
+            width: "38px",
+            height: "38px",
+            borderRadius: "11px",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(245, 158, 11, 0.14)",
+            border: "1px solid rgba(245, 158, 11, 0.35)",
+            color: "#fbbf24",
+            flexShrink: 0,
+          }}
+        >
+          {icon}
+        </span>
+        <span style={{ fontSize: "0.78rem", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#fbbf24" }}>
+          {badge}
+        </span>
       </div>
       <h1
         className="font-serif"
-        style={{ fontSize: "clamp(2rem, 4vw, 3rem)", fontWeight: 400, lineHeight: 1.12, marginBottom: "0.6rem" }}
+        style={{ fontSize: "clamp(1.9rem, 4vw, 2.75rem)", fontWeight: 400, lineHeight: 1.12, margin: 0 }}
       >
         {title} <span className="accent">{accent}</span>
       </h1>
-      <p style={{ color: "var(--fg-muted)", fontSize: "1rem", lineHeight: 1.6 }}>{subtitle}</p>
-    </div>
+      <p style={{ color: "var(--fg-muted)", fontSize: "1rem", lineHeight: 1.6, margin: 0 }}>{subtitle}</p>
+    </header>
   );
 }
 

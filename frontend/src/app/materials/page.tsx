@@ -13,6 +13,7 @@ import {
   BookOpen,
   Play,
 } from "lucide-react";
+import { MentorHeader } from "@/components/mentor/MentorUi";
 import {
   ingestMaterialFile,
   IngestedPackResult,
@@ -109,16 +110,16 @@ export default function MaterialsPage() {
   };
 
   return (
-    <div className="container" style={{ maxWidth: "880px", paddingTop: "3.5rem", paddingBottom: "5rem" }}>
-      <header className="section-header reveal reveal-1" style={{ textAlign: "center", marginBottom: "3rem" }}>
-        <span className="section-label">Your Study Library</span>
-        <h1 className="section-title">
-          Upload Notes &amp; <span className="accent">Learn From Them</span>
-        </h1>
-        <p style={{ color: "var(--fg-muted)", fontSize: "1.05rem", maxWidth: "580px", margin: "0.75rem auto 0" }}>
-          Add PDF textbooks, lecture slides, or Markdown study sheets. EduAI indexes every page so you can search quotes or ask questions directly from your material.
-        </p>
-      </header>
+    <div className="container" style={{ maxWidth: "880px", paddingTop: "2.5rem", paddingBottom: "5rem" }}>
+      <div className="reveal reveal-1">
+        <MentorHeader
+          badge="Your study library"
+          icon={<FileText size={18} />}
+          title="Upload notes &"
+          accent="learn from them"
+          subtitle="Add PDF textbooks, lecture slides or Markdown study sheets. EduAI indexes every page, so you can search quotes or ask questions from your own material."
+        />
+      </div>
 
       {/* Clean Single-Focus Vertical Flow (Generous Breathing Room) */}
       <div style={{ display: "flex", flexDirection: "column", gap: "2.25rem" }}>

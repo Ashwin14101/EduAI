@@ -1,8 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import React from "react";
-import { OneNoteTutorWorkspace } from "@/components/onenote/OneNoteTutorWorkspace";
-
-export default function ExplainPage() {
-  return <OneNoteTutorWorkspace />;
+// Explain and Learn were the same board. Old links now open Learn.
+export default function ExplainPage(): never {
+  redirect("/");
 }
