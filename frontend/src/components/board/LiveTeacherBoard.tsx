@@ -6,9 +6,13 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  Suspense,
+  lazy,
 } from "react";
 import * as THREE from "three";
 import { UnrealBloomPass } from "@/lib/postprocess";
+import { useCrazy3D } from "@/hooks/useCrazy3D";
+import { createNeonCubeMaterial, createNeonLineMaterial, createGridMaterial, Crazy3DChaos } from "@/components/board/Crazy3DChaos";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
@@ -167,6 +171,9 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   const [lastAckedSeq, setLastAckedSeq] = useState(0);
   const [showStartModal, setShowStartModal] = useState(false);
   const [renderMode, setRenderMode] = useState<"board_step" | "excalidraw">("board_step");
+
+  // 3D Canvas ref for Crazy3DChaos
+  const crazy3DCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // Lesson lines from the tutor become board acts, so the step board shows THIS lesson.
   // Without lines (or an uploaded pack) the controller stays idle instead of loading a default course.
@@ -771,7 +778,26 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
       <div style={{ width: "100%", height: "100%", position: "relative" }}>
         {renderMode === "board_step" ? (
           // BoardStepRenderer: AI-generated step-by-step with proper LaTeX rendering
-          <div style={{ width: "100%", height: "100%", background: "#1a1a2e", padding: 20 }}>
+          <div style={{ width: "100%", height: "100%", background: "#1a1a2e", padding: 20, position: "relative" }}>
+            {/* 3D Neon Math Background Canvas */}
+            <canvas
+              ref={crazy3DCanvasRef}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                zIndex: 0,
+                pointerEvents: "none",
+              }}
+            />
+            {/* Crazy3DChaos 3D Scene */}
+            <Crazy3DChaos
+              canvasRef={crazy3DCanvasRef}
+              scrollY={0}
+              audioEnergy={mouthEnergyRef.current}
+              mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+            />
             <BoardStepRenderer
               beat={boardStepController.currentBeat}
               history={visibleHistory}
