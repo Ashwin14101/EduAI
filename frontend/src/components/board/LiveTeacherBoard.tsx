@@ -22,6 +22,7 @@ import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBo
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { useBoardStepController, type Act } from "@/hooks/useBoardStepController";
 import { TutorCharacter3D as ThreeHumanHost } from "@/components/avatar/TutorCharacter3D";
+import { Floating3DVisualCards } from "@/components/board/Floating3DVisualCards";
 
 // EduAI design system: production-grade aesthetic tokens
 // --fg: primary foreground, --fg-muted: secondary text, --border-strong: form/element borders
@@ -868,6 +869,10 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
                 scrollY={0}
                 audioEnergy={mouthEnergyRef.current}
                 mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+              />
+              {/* Floating 3D Visual Cards surrounding the board */}
+              <Floating3DVisualCards
+                formulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
               />
               {/* Advanced 3D Visuals overlay in center */}
               <div style={{ position: "relative", zIndex: 5, flex: 1 }}>
