@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { OneNoteTutorWorkspace } from "@/components/onenote/OneNoteTutorWorkspace";
 import { useThreeD } from "@/components/3d/ThreeDProvider";
+import { VectorCalculus3DScene } from "@/components/3d/VectorCalculus3DScene";
 import * as THREE from "three";
 
 // 3D Learn Scene Component
@@ -10,12 +11,10 @@ function Learn3DScene({ question }: { question: string }) {
   const { scene, audioEnergy } = useThreeD();
   const initializedRef = useRef(false);
   const formulaMeshesRef = useRef<THREE.Mesh[]>([]);
-  const centerMeshRef = useRef<THREE.Mesh | null>(null);
 
   useEffect(() => {
     if (!scene || initializedRef.current) return;
 
-    // Create floating formula cards based on question
     const createFormulaCard = (text: string, position: THREE.Vector3, color: number) => {
       const geometry = new THREE.PlaneGeometry(3, 1);
       const material = new THREE.MeshStandardMaterial({
@@ -36,14 +35,13 @@ function Learn3DScene({ question }: { question: string }) {
       formulaMeshesRef.current.push(mesh);
     };
 
-    // Extract key terms from question for formula display
     const q = question || "mathematics";
     const formulas = [
       { text: `Learning: ${q.slice(0, 25)}`, color: 0x4ecdc4 },
-      { text: "Step-by-step derivation", color: 0xff6b6b },
-      { text: "Visual intuition", color: 0xffe66d },
+      { text: "∇f = [∂f/∂x, ∂f/∂y]", color: 0xff6b6b },
+      { text: "Gradient Descent min f(x)", color: 0xffe66d },
       { text: "CGPA = Σ(GP×C)/ΣC", color: 0x00ff88 },
-      { text: "∫ f(x) dx = F(x) + C", color: 0xff69b4 },
+      { text: "∫∫ ∇·F dV = ∯ F·dS", color: 0xff69b4 },
       { text: "∑_{n=1}^∞ a_n", color: 0x98d8ff },
       { text: "∇ × E = -∂B/∂t", color: 0xff8800 },
       { text: "e^(iπ) + 1 = 0", color: 0x88ff00 },
@@ -51,8 +49,8 @@ function Learn3DScene({ question }: { question: string }) {
 
     formulas.forEach((f, i) => {
       const angle = (i / formulas.length) * Math.PI * 2;
-      const radius = 8;
-      const height = (Math.random() - 0.5) * 5;
+      const radius = 9;
+      const height = (Math.random() - 0.5) * 6;
       createFormulaCard(
         f.text,
         new THREE.Vector3(
@@ -64,27 +62,8 @@ function Learn3DScene({ question }: { question: string }) {
       );
     });
 
-    // Central learning symbol
-    const centerGeo = new THREE.TorusKnotGeometry(1, 0.3, 100, 16);
-    const centerMat = new THREE.MeshStandardMaterial({
-      color: 0x4ecdc4,
-      emissive: 0x4ecdc4,
-      emissiveIntensity: 0.5,
-      metalness: 0.3,
-      roughness: 0.4,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.5,
-    });
-    const center = new THREE.Mesh(centerGeo, centerMat);
-    center.position.set(0, 0, -5);
-    center.userData = { baseEmissive: 0.5 };
-    scene.add(center);
-    centerMeshRef.current = center;
-
     initializedRef.current = true;
 
-    // Animation
     let animationId: number;
     const startTime = performance.now();
 
@@ -99,13 +78,6 @@ function Learn3DScene({ question }: { question: string }) {
         }
       });
 
-      if (centerMeshRef.current) {
-        centerMeshRef.current.rotation.x += 0.002;
-        centerMeshRef.current.rotation.y += 0.003;
-        centerMeshRef.current.scale.setScalar(1 + Math.sin(elapsed * 1.5) * 0.1);
-      }
-
-      // Audio-reactive pulse
       const pulse = 1 + audioEnergy * 0.4;
       formulaMeshesRef.current.forEach((mesh) => {
         const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -113,13 +85,6 @@ function Learn3DScene({ question }: { question: string }) {
           mat.emissiveIntensity = (mesh.userData.baseEmissive || 0.4) * pulse;
         }
       });
-
-      if (centerMeshRef.current) {
-        const mat = centerMeshRef.current.material as THREE.MeshStandardMaterial;
-        if (mat.emissiveIntensity !== undefined) {
-          mat.emissiveIntensity = (centerMeshRef.current.userData.baseEmissive || 0.5) * pulse;
-        }
-      }
     };
 
     animate();
@@ -136,18 +101,6 @@ function Learn3DScene({ question }: { question: string }) {
         }
       });
       formulaMeshesRef.current = [];
-
-      if (centerMeshRef.current) {
-        scene.remove(centerMeshRef.current);
-        centerMeshRef.current.geometry.dispose();
-        if (Array.isArray(centerMeshRef.current.material)) {
-          centerMeshRef.current.material.forEach(m => m.dispose());
-        } else {
-          centerMeshRef.current.material.dispose();
-        }
-        centerMeshRef.current = null;
-      }
-
       initializedRef.current = false;
     };
   }, [scene, audioEnergy, question]);
@@ -168,9 +121,10 @@ export default function LearnPage() {
 
   return (
     <div style={{ position: "relative", zIndex: 10 }}>
-      {/* 3D Background */}
+      {/* Immersive 3D Vector Calculus & Gradient Descent Field Background */}
       <div style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}>
         <Learn3DScene question={question} />
+        <VectorCalculus3DScene functionType="paraboloid" />
       </div>
       <OneNoteTutorWorkspace key={question} initialPrompt={question} />
     </div>
