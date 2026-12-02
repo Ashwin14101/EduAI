@@ -328,9 +328,10 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
 
     const width = container.clientWidth || 360;
     const height = container.clientHeight || 300;
-    const camera = new THREE.PerspectiveCamera(28, width / height, 0.1, 50);
-    camera.position.set(0, 0.6, 5.8);
-    camera.lookAt(0, 0.6, 0);
+    const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 50);
+    // Head-and-shoulders framing: the head sits in the upper third, with room for the name plate below.
+    camera.position.set(0, 1.25, 4.9);
+    camera.lookAt(0, 1.12, 0);
 
     let renderer: THREE.WebGLRenderer;
     try {

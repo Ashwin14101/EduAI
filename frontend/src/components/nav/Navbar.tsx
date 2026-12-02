@@ -8,7 +8,9 @@ import {
   Briefcase,
   CalendarDays,
   FileText,
+  House,
   Info,
+  LogIn,
   Map,
   Menu,
   MessageCircle,
@@ -39,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Study",
     items: [
-      { href: "/", label: "Learn", hint: "Write lessons and solve problems on the board", icon: BookOpen },
+      { href: "/learn", label: "Learn", hint: "Write lessons and solve problems on the board", icon: BookOpen },
       { href: "/materials", label: "Notes", hint: "Upload your notes and ask questions about them", icon: FileText },
       { href: "/roadmaps", label: "Roadmaps", hint: "Step-by-step paths through a subject", icon: Map },
       { href: "/doubts", label: "Ask", hint: "Ask a doubt and get a clear answer", icon: MessageCircle },
@@ -113,6 +115,14 @@ export function Navbar() {
         </Link>
 
         <div className="app-sidebar-groups">
+          <Link
+            href="/"
+            aria-current={active === "/" ? "page" : undefined}
+            className={`app-sidebar-link ${active === "/" ? "app-sidebar-link-active" : ""}`}
+          >
+            <House size={17} aria-hidden={true} />
+            <span>Home</span>
+          </Link>
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="app-sidebar-group">
               <div className="app-sidebar-title">{group.title}</div>
@@ -188,6 +198,12 @@ export function Navbar() {
                 })}
               </div>
             ))}
+            <div style={{ marginTop: "0.8rem", paddingTop: "0.6rem", borderTop: "1px solid var(--border)" }}>
+              <Link href="/login" className="app-sidebar-link">
+                <LogIn size={18} aria-hidden={true} />
+                <span>Log in or create account</span>
+              </Link>
+            </div>
           </nav>
         )}
       </header>

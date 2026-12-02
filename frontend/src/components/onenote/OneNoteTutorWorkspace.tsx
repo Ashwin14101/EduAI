@@ -164,10 +164,10 @@ function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () 
   );
 }
 
-export function OneNoteTutorWorkspace() {
+export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: string } = {}) {
   const agent = useBoardAgent();
 
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [followUp, setFollowUp] = useState("");
   const [level, setLevel] = useState<ExplainLevel>("beginner");
   const [packs, setPacks] = useState<PackSummary[]>([]);
@@ -523,7 +523,7 @@ export function OneNoteTutorWorkspace() {
             }}
           >
             {/* Compact Zoom-Call / Passport-Photo 3D Avatar Tile */}
-            <div style={{ height: "156px", position: "relative", borderBottom: "1px solid rgba(255,255,255,0.08)", background: "#0b0d14" }}>
+            <div style={{ height: "196px", position: "relative", borderBottom: "1px solid rgba(255,255,255,0.08)", background: "radial-gradient(ellipse at 50% 35%, rgba(168,85,247,0.38), #0d0f18 72%)" }}>
               <TutorCharacter3D
                 mouthEnergyRef={agent.mouthEnergyRef}
                 isSpeaking={agent.isSpeaking || agent.isWriting}
@@ -532,7 +532,7 @@ export function OneNoteTutorWorkspace() {
               <div
                 style={{
                   position: "absolute",
-                  bottom: "8px",
+                  top: "8px",
                   left: "8px",
                   display: "inline-flex",
                   alignItems: "center",

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api import router as api_router
+from backend.app.auth.models import AUTH_TABLES
 from backend.app.core.config import settings
 from backend.app.core.database import (
     Base,
@@ -44,7 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Mentor tables avoid pgvector, so create them even if other tables cannot be created.
         async with engine.begin() as conn:
             await conn.run_sync(
-                lambda sync_conn: Base.metadata.create_all(sync_conn, tables=MENTOR_TABLES)
+                lambda sync_conn: Base.metadata.create_all(sync_conn, tables=[*MENTOR_TABLES, *AUTH_TABLES])
             )
     except (SQLAlchemyError, OSError):
         pass

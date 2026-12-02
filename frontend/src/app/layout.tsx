@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import React from "react";
 import Link from "next/link";
-import { Navbar } from "@/components/nav/Navbar";
+import { AppChrome } from "@/components/nav/AppChrome";
 import { AmbientBackdrop } from "@/components/ui/AmbientBackdrop";
 import "./globals.css";
 
@@ -23,26 +23,26 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AmbientBackdrop />
         <div className="app-shell" style={{ position: "relative", zIndex: 1 }}>
-          <Navbar />
-          <div className="app-content">
-          <main id="main-content" style={{ flex: 1 }}>
+          <AppChrome
+            footer={
+              <footer className="footer" role="contentinfo">
+                <div className="footer-inner container">
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                    <span className="font-serif" style={{ fontSize: "1.2rem" }}>
+                      Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
+                    </span>
+                    <span style={{ fontSize: "0.78rem", color: "var(--fg-dim)" }}>Visual AI Tutor</span>
+                  </div>
+                  <nav className="footer-links" aria-label="Footer navigation">
+                    <Link href="/about" className="footer-link">How It Works</Link>
+                    <Link href="/settings" className="footer-link">Settings</Link>
+                  </nav>
+                </div>
+              </footer>
+            }
+          >
             {children}
-          </main>
-          <footer className="footer" role="contentinfo">
-            <div className="footer-inner container">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-                <span className="font-serif" style={{ fontSize: "1.2rem" }}>
-                  Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
-                </span>
-                <span style={{ fontSize: "0.78rem", color: "var(--fg-dim)" }}>Visual AI Tutor</span>
-              </div>
-              <nav className="footer-links" aria-label="Footer navigation">
-                <Link href="/about" className="footer-link">How It Works</Link>
-                <Link href="/settings" className="footer-link">Settings</Link>
-              </nav>
-            </div>
-          </footer>
-          </div>
+          </AppChrome>
         </div>
       </body>
     </html>

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from backend.app.api.auth import router as auth_router
 from backend.app.api.board import router as board_router
 from backend.app.api.chat import router as chat_router
 from backend.app.api.explain import router as explain_router
@@ -21,6 +22,7 @@ from backend.app.api.voice import router as voice_router
 from backend.app.api.ws_router import router as ws_router
 
 router = APIRouter()
+router.include_router(auth_router, prefix="/auth", tags=["Accounts"])
 router.include_router(board_router, prefix="/board", tags=["Whiteboard"])
 router.include_router(knowledge_router, prefix="/knowledge", tags=["Knowledge & Roadmaps"])
 router.include_router(materials_studio_router, prefix="/materials-studio", tags=["FSRS Flashcards & Study Guides"])
