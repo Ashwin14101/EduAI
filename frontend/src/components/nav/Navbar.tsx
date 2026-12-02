@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { fetchHealth } from "@/lib/api";
+import { Logo } from "@/components/brand/Logo";
 
 interface NavItem {
   href: string;
@@ -108,7 +109,7 @@ export function Navbar() {
       {/* Desktop: a left sidebar for moving around the app */}
       <aside className="app-sidebar" aria-label="Main navigation">
         <Link href="/" className="app-sidebar-brand" aria-label="EduAI Home">
-          <span className="nav-logo-mark">E</span>
+          <Logo size={34} />
           <span className="nav-brand-text">
             Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
           </span>
@@ -158,7 +159,7 @@ export function Navbar() {
       {/* Phone and tablet: a top bar that opens the same menu */}
       <header className="app-topbar" role="banner">
         <Link href="/" className="app-sidebar-brand" aria-label="EduAI Home">
-          <span className="nav-logo-mark">E</span>
+          <Logo size={34} />
           <span className="nav-brand-text">
             Edu<span style={{ color: "var(--accent-bright)" }}>AI</span>
           </span>

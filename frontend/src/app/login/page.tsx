@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, GraduationCap, LogIn, UserPlus } from "lucide-react";
 import { createAccount, logIn } from "@/lib/auth";
 import { useAuth } from "@/lib/useAuth";
+import { Logo } from "@/components/brand/Logo";
 
 type Mode = "login" | "register";
 
@@ -48,7 +49,8 @@ export default function LoginPage() {
     <div className="login-page">
       <section className="login-brand" aria-hidden="true">
         <div className="login-brand-inner">
-          <span className="login-badge">
+          <Logo size={56} />
+          <span className="login-badge" style={{ marginTop: 18 }}>
             <GraduationCap size={18} /> EduAI
           </span>
           <h2>Learn anything, one step at a time.</h2>

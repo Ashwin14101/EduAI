@@ -1454,7 +1454,6 @@ svg {
 }
 .home-card:hover {
   border-color: rgba(168, 85, 247, 0.6);
-  transform: translateY(-2px);
 }
 .home-card-icon {
   width: 38px;
@@ -1509,4 +1508,244 @@ svg {
   color: #d8b4fe;
   font-weight: 600;
   text-decoration: none;
+}
+
+/* ================= Brand and motion ================= */
+
+/* Interactive logo: the E is written with a pen, the badge floats, it tilts toward the pointer, sparks on click */
+.logo-stage {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  cursor: pointer;
+  animation: logoFloat 5s ease-in-out infinite;
+}
+.logo-body {
+  display: inline-flex;
+  transition: transform 0.2s ease-out, filter 0.3s ease;
+  filter: drop-shadow(0 6px 16px rgba(245, 158, 11, 0.35));
+}
+.logo-body.logo-hover {
+  filter: drop-shadow(0 10px 28px rgba(245, 158, 11, 0.75));
+}
+.logo-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: logoDraw 0.65s cubic-bezier(0.6, 0.05, 0.2, 1) forwards;
+}
+.logo-sparks {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.logo-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff, #fbbf24 60%);
+  box-shadow: 0 0 10px #fbbf24;
+  animation: sparkOut 0.75s ease-out forwards;
+}
+@keyframes logoDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes sparkOut {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+}
+
+/* 3D tilt for cards and the hero board: JS sets --rx, --ry, --mx, --my */
+.tilt {
+  --lift: 0px;
+  transform: perspective(900px) translateY(var(--lift)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+  will-change: transform;
+}
+.tilt:hover {
+  --lift: -4px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(168, 85, 247, 0.35);
+}
+.tilt-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.16), transparent 55%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.tilt:hover .tilt-glare {
+  opacity: 1;
+}
+
+/* Hero: the 3D whiteboard, floating and writing itself */
+.hero-board-scene {
+  perspective: 1200px;
+  width: 100%;
+  max-width: 500px;
+  animation: heroFloat 7s ease-in-out infinite;
+}
+.hero-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 400 / 260;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.55), 0 0 90px rgba(168, 85, 247, 0.22);
+}
+.hero-board-svg {
+  position: absolute;
+  inset: 26px 0 0 0;
+  width: 100%;
+  height: calc(100% - 26px);
+}
+.hero-board-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0f1219;
+  z-index: 2;
+}
+.hero-board-bar span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+.hero-board-bar em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.hero-board-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--mx, 60%) var(--my, 30%), rgba(255, 255, 255, 0.28), transparent 50%);
+}
+.hb-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hbDraw 9s ease-in-out infinite;
+}
+.hb-d1 { animation-delay: 0s; }
+.hb-d2 { animation-delay: 0.9s; }
+.hb-d3 { animation-delay: 1.8s; }
+.hb-d4 { animation-delay: 2.7s; }
+.hb-d5 { animation-delay: 3.6s; }
+.hb-d6 { animation-delay: 6.2s; }
+@keyframes hbDraw {
+  0% { stroke-dashoffset: 1; }
+  14% { stroke-dashoffset: 0; }
+  84% { stroke-dashoffset: 0; }
+  96%, 100% { stroke-dashoffset: 1; }
+}
+.hero-chip {
+  position: absolute;
+  z-index: 4;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0b0d14;
+  background: #fde68a;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+  transform: translateZ(70px);
+  animation: chipBob 4.5s ease-in-out infinite;
+}
+.hero-chip-a { left: 14px; top: 40px; }
+.hero-chip-b { right: 14px; bottom: 16px; background: #5eead4; animation-delay: 1.2s; }
+@keyframes heroFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+@keyframes chipBob {
+  0%, 100% { transform: translateZ(70px) translateY(0); }
+  50% { transform: translateZ(70px) translateY(-6px); }
+}
+
+/* Headline: a slow shimmer of light across the words */
+.shimmer-text {
+  background: linear-gradient(90deg, #fde68a, #f59e0b, #c084fc, #5eead4, #fde68a);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 7s linear infinite;
+}
+@keyframes shimmer {
+  to { background-position: 300% 0; }
+}
+
+/* Page change: a soft fade (opacity only, so fixed-position overlays keep working) */
+.page-enter {
+  animation: pageFade 0.5s ease-out both;
+}
+@keyframes pageFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-stage,
+  .hero-board-scene,
+  .hero-chip,
+  .shimmer-text,
+  .page-enter,
+  .logo-spark {
+    animation: none !important;
+  }
+  .logo-draw,
+  .hb-draw {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
+  }
+  .tilt,
+  .logo-body {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.home-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 36px;
+  align-items: center;
+}
+@media (min-width: 1000px) {
+  .home-hero-grid {
+    grid-template-columns: 1.02fr 0.98fr;
+  }
+}
+.home-hero-art {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 30px;
+}
+.home-card {
+  position: relative;
+  overflow: hidden;
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Target } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
+import { HeroBoard } from "@/components/brand/HeroBoard";
+import { TiltCard } from "@/components/brand/TiltCard";
 
 const STARTERS = ["photosynthesis", "solve 2x + 3 = 11", "how does a binary search work?", "supply and demand"];
 
@@ -56,9 +58,10 @@ export default function HomePage() {
 
   return (
     <div className="home">
-      <section className="home-hero">
+      <section className="home-hero home-hero-grid">
+        <div className="home-hero-copy">
         <p className="home-eyebrow">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
-        <h1>What do you want to learn today?</h1>
+        <h1>What do you want to <span className="shimmer-text">learn</span> today?</h1>
         <p className="home-lead">Ask a topic or a problem. Your AI teacher writes it out on the board, one step at a time.</p>
 
         <form
@@ -89,6 +92,10 @@ export default function HomePage() {
             </button>
           ))}
         </div>
+        </div>
+        <div className="home-hero-art">
+          <HeroBoard />
+        </div>
       </section>
 
       <section className="home-section" aria-labelledby="home-actions">
@@ -97,13 +104,13 @@ export default function HomePage() {
           {ACTIONS.map((a) => {
             const Icon = a.icon;
             return (
-              <Link key={a.href} href={a.href} className="home-card">
+              <TiltCard key={a.href} href={a.href}>
                 <span className="home-card-icon">
                   <Icon size={20} aria-hidden="true" />
                 </span>
                 <span className="home-card-title">{a.title}</span>
                 <span className="home-card-text">{a.text}</span>
-              </Link>
+              </TiltCard>
             );
           })}
         </div>

@@ -17,7 +17,9 @@ export function AppChrome({ children, footer }: { children: React.ReactNode; foo
       <div className="app-content">
         <AppTopBar />
         <main id="main-content" style={{ flex: 1 }}>
-          {children}
+          <div key={pathname} className="page-enter">
+            {children}
+          </div>
         </main>
         {footer}
       </div>
