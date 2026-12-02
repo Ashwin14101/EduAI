@@ -130,3 +130,207 @@ export async function solveMath(problem: string, level: ExplainLevel): Promise<M
   }
   return (await res.json()) as MathSolution;
 }
+
+export interface BoardToolCall {
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export interface BoardAgentStep {
+  step_number: number;
+  title: string;
+  narration: string;
+  tool_calls: BoardToolCall[];
+}
+
+export interface BoardAgentResponse {
+  summary: string;
+  steps: BoardAgentStep[];
+  next_subtopic?: string;
+  cursor_y?: number;
+  source: string;
+}
+
+export interface BoardAgentRequestPayload {
+  prompt: string;
+  board_items: Array<Record<string, unknown>>;
+  page_index: number;
+  level: ExplainLevel;
+  active_pack_id?: string | null;
+  history?: Array<{ role: string; content: string }>;
+  verify_math?: boolean;
+  cursor_y?: number | null;
+  lecture_mode?: boolean;
+  part_number?: number;
+}
+
+export interface BoardAgentDoneMeta {
+  summary: string;
+  totalSteps: number;
+  nextSubtopic: string;
+  cursorY: number;
+}
+
+async function readErrorDetail(res: Response): Promise<string> {
+  let detail = `Request failed (HTTP ${res.status})`;
+  try {
+    const body = (await res.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") detail = body.detail;
+  } catch {
+    // keep generic message
+  }
+  return detail;
+}
+
+export async function runBoardAgent(payload: BoardAgentRequestPayload): Promise<BoardAgentResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/agent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErrorDetail(res));
+  return (await res.json()) as BoardAgentResponse;
+}
+
+export interface StreamBoardAgentCallbacks {
+  signal?: AbortSignal;
+  onStep: (step: BoardAgentStep) => void;
+  onDone: (meta: BoardAgentDoneMeta) => void;
+  onError: (detail: string) => void;
+}
+
+/** Stream OneNote board tool steps via SSE, falling back to single JSON if stream unavailable. */
+export async function streamBoardAgent(
+  payload: BoardAgentRequestPayload,
+  callbacks: StreamBoardAgentCallbacks
+): Promise<void> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/agent/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    signal: callbacks.signal,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok || !res.body) {
+    if (!res.ok) throw new Error(await readErrorDetail(res));
+    const full = await runBoardAgent(payload);
+    full.steps.forEach(callbacks.onStep);
+    callbacks.onDone({
+      summary: full.summary,
+      totalSteps: full.steps.length,
+      nextSubtopic: full.next_subtopic || "",
+      cursorY: typeof full.cursor_y === "number" ? full.cursor_y : 96,
+    });
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let gotDone = false;
+
+  const handleEvent = (rawBlock: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of rawBlock.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    const rawData = dataLines.join("\n");
+    if (!rawData) return;
+    if (eventName === "step") {
+      try {
+        callbacks.onStep(JSON.parse(rawData) as BoardAgentStep);
+      } catch {
+        // ignore malformed partial frame
+      }
+    } else if (eventName === "done") {
+      gotDone = true;
+      try {
+        const parsed = JSON.parse(rawData) as {
+          summary?: string;
+          total_steps?: number;
+          next_subtopic?: string;
+          cursor_y?: number;
+        };
+        callbacks.onDone({
+          summary: parsed.summary || "Done writing on the board.",
+          totalSteps: parsed.total_steps ?? 0,
+          nextSubtopic: parsed.next_subtopic || "",
+          cursorY: typeof parsed.cursor_y === "number" ? parsed.cursor_y : 96,
+        });
+      } catch {
+        callbacks.onDone({
+          summary: "Done writing on the board.",
+          totalSteps: 0,
+          nextSubtopic: "",
+          cursorY: 96,
+        });
+      }
+    } else if (eventName === "error") {
+      gotDone = true;
+      try {
+        const parsed = JSON.parse(rawData) as { detail?: string };
+        callbacks.onError(parsed.detail || "Could not write on the board.");
+      } catch {
+        callbacks.onError("Could not write on the board.");
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIdx = buffer.indexOf("\n\n");
+    while (sepIdx !== -1) {
+      const block = buffer.slice(0, sepIdx).trim();
+      buffer = buffer.slice(sepIdx + 2);
+      if (block) handleEvent(block);
+      sepIdx = buffer.indexOf("\n\n");
+    }
+  }
+  if (buffer.trim()) handleEvent(buffer.trim());
+  if (!gotDone) {
+    callbacks.onDone({
+      summary: "Finished writing on the board.",
+      totalSteps: 0,
+      nextSubtopic: "",
+      cursorY: 96,
+    });
+  }
+}
+
+export interface OneNoteLectureChapter {
+  chapter_number: number;
+  title: string;
+  estimated_minutes: number;
+  focus_objective: string;
+  prompt: string;
+}
+
+export interface OneNoteLecturePlanResponse {
+  topic: string;
+  total_estimated_minutes: number;
+  chapters: OneNoteLectureChapter[];
+  source: string;
+}
+
+export async function planOneNoteLecture(payload: {
+  topic: string;
+  level: ExplainLevel;
+  target_minutes?: number;
+  chapter_count?: number;
+  active_pack_id?: string | null;
+  completed_titles?: string[];
+}): Promise<OneNoteLecturePlanResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/lecture/plan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErrorDetail(res));
+  return (await res.json()) as OneNoteLecturePlanResponse;
+}

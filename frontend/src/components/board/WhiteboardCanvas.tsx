@@ -125,12 +125,23 @@ function renderElement(el: PlacedElement, local: number): React.ReactNode {
     } catch {
       html = "";
     }
+    const fontPx = Math.min(34, Math.max(20, el.h / 2.6));
     return (
       <g key={el.id}>
-        <foreignObject x={el.x} y={el.y} width={el.w} height={el.h}>
+        <foreignObject x={el.x} y={el.y} width={el.w} height={el.h + 16}>
           <div
             dangerouslySetInnerHTML={{ __html: html || `<span style="color:#b91c1c">${escapeHtml(el.latex)}</span>` }}
-            style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: INK, fontSize: el.h / 2.1 }}
+            style={{
+              width: "100%",
+              height: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-start",
+              paddingLeft: "12px",
+              color: INK,
+              fontSize: fontPx,
+              overflow: "visible",
+            }}
           />
         </foreignObject>
       </g>

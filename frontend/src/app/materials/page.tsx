@@ -244,13 +244,22 @@ export default function MaterialsPage() {
                   Ready to search below or ask EduAI directly using these notes.
                 </p>
               </div>
-              <Link
-                href={`/?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
-                className="btn btn-teal"
-                style={{ borderRadius: "999px" }}
-              >
-                Explain on Whiteboard <ArrowRight size={14} />
-              </Link>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <Link
+                  href={`/explain?q=${encodeURIComponent(`Explain ${compiledResult.title} on the OneNote board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  className="btn btn-primary"
+                  style={{ borderRadius: "999px" }}
+                >
+                  Write on OneNote AI <ArrowRight size={14} />
+                </Link>
+                <Link
+                  href={`/?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  className="btn btn-teal"
+                  style={{ borderRadius: "999px" }}
+                >
+                  Explain on Whiteboard <ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
           )}
         </section>
@@ -311,6 +320,13 @@ export default function MaterialsPage() {
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
                       <Play size={13} /> Full Lesson
+                    </Link>
+                    <Link
+                      href={`/explain?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the OneNote board`)}&pack=${encodeURIComponent(activePackId)}`}
+                      className="btn"
+                      style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", borderColor: "rgba(0, 212, 184, 0.35)" }}
+                    >
+                      Write on OneNote AI <ArrowRight size={13} />
                     </Link>
                     <Link
                       href={`/?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}

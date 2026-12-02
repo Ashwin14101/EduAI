@@ -12,7 +12,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { HandLayout, Measure, Stroke, layoutLatex } from "@/lib/handMath";
+import { HAND_FONT, HandLayout, Measure, Stroke, layoutLatex, makeHandMeasure } from "@/lib/handMath";
 
 export interface PlotData {
   points: number[][];
@@ -58,7 +58,7 @@ const OP_INK = "#1d4ed8"; // blue pen for annotations
 const GREEN = "#15803d";
 const RED = "#b91c1c";
 const PENCIL = "#94a3b8";
-const FONT = "Caveat, 'Segoe Print', 'Comic Sans MS', cursive";
+const FONT = HAND_FONT;
 
 interface Block {
   line: HandLine;
@@ -72,14 +72,7 @@ interface Block {
 }
 
 function makeMeasure(): Measure {
-  if (typeof document === "undefined") return (t, s) => t.length * s * 0.5;
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  return (text, size) => {
-    if (!ctx) return text.length * size * 0.5;
-    ctx.font = `${size}px ${FONT}`;
-    return ctx.measureText(text).width;
-  };
+  return makeHandMeasure(FONT);
 }
 
 const MAX_LINE_W = 1280; // widest working line that fits the board's writing area

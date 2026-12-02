@@ -17,6 +17,7 @@ import {
   PanelLeft,
   PenTool,
   Redo2,
+  Sigma,
   Slash,
   Square,
   Trash2,
@@ -93,6 +94,7 @@ export function OneNoteRibbon({ ink, dispatch, page, zoom, onZoom, showPages, on
         {tool("highlighter", "Highlighter", "Highlight", <Highlighter size={18} />)}
         {tool("eraser", "Eraser", "Eraser", <Eraser size={18} />)}
         {tool("text", "Text box", "Text", <Type size={18} />)}
+        {tool("math", "Math formula (LaTeX)", "Formula", <Sigma size={18} />)}
         {tool("line", "Line", "Line", <Slash size={18} />)}
         {tool("rect", "Rectangle", "Box", <Square size={18} />)}
         {tool("ellipse", "Ellipse", "Circle", <Circle size={18} />)}

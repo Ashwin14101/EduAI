@@ -886,3 +886,17 @@ svg {
     transform: translateY(0);
   }
 }
+
+/* Subtle opacity reveal for newly inked board items (never override SVG transform attributes) */
+@keyframes inkAppear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.onenote-ink-item {
+  animation: inkAppear 200ms var(--ease-out) both;
+}

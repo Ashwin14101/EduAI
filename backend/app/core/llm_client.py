@@ -108,6 +108,7 @@ def _recover_truncated_json(text: str) -> dict[str, Any] | None:
     escape = False
     stack: list[str] = []
     last_complete_comma = -1
+    last_array_item_end = -1
     for i, ch in enumerate(frag):
         if escape:
             escape = False
@@ -124,6 +125,8 @@ def _recover_truncated_json(text: str) -> dict[str, Any] | None:
             stack.append(ch)
         elif ch == "}" and stack and stack[-1] == "{":
             stack.pop()
+            if stack and stack[-1] == "[":
+                last_array_item_end = i + 1
             if not stack:
                 try:
                     obj = json.loads(frag[: i + 1])
@@ -136,8 +139,10 @@ def _recover_truncated_json(text: str) -> dict[str, Any] | None:
         elif ch == "," and len(stack) >= 1:
             last_complete_comma = i
 
-    if last_complete_comma > 0:
-        trimmed = frag[:last_complete_comma]
+    for cut in (last_array_item_end, last_complete_comma):
+        if cut <= 0:
+            continue
+        trimmed = frag[:cut].rstrip().rstrip(",")
         # Recompute stack on trimmed prefix
         s2: list[str] = []
         ins = False
@@ -170,12 +175,36 @@ def _recover_truncated_json(text: str) -> dict[str, Any] | None:
     return None
 
 
+_LATEX_CTRL_TAB_RE = re.compile(
+    r"\t(?=(?:ext(?:bf|it|rm|tt|sf)?|imes|heta|au|anh?|frac|riangle|op|herefore)\b|o(?![a-zA-Z]))"
+)
+_LATEX_CTRL_NL_RE = re.compile(
+    r"\n(?=(?:abla|eq|ot(?:in)?|ewline|atural|less|exists|sim|approx|u)\b)"
+)
+_LATEX_CTRL_CR_RE = re.compile(r"\r(?=[a-zA-Z])")
+
+
+def _restore_latex_control_chars(value: Any) -> Any:
+    """Restore LaTeX backslash commands mangled into JSON control escapes (e.g. \\f->formfeed)."""
+    if isinstance(value, str):
+        s = value.replace("\x0c", r"\f").replace("\x08", r"\b")
+        s = _LATEX_CTRL_CR_RE.sub(r"\\r", s)
+        s = _LATEX_CTRL_TAB_RE.sub(r"\\t", s)
+        s = _LATEX_CTRL_NL_RE.sub(r"\\n", s)
+        return s
+    if isinstance(value, list):
+        return [_restore_latex_control_chars(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _restore_latex_control_chars(v) for k, v in value.items()}
+    return value
+
+
 def extract_json_object(raw: str) -> dict[str, Any]:
     """Parse a JSON object cleanly even if wrapped in markdown fences or slightly unescaped."""
     cleaned = raw.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-        cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)(?:```|$)", cleaned)
+    if fence and "{" in fence.group(1):
+        cleaned = fence.group(1).strip()
 
     candidates = [cleaned]
     match = re.search(r"\{.*\}", cleaned, re.DOTALL)
@@ -186,20 +215,20 @@ def extract_json_object(raw: str) -> dict[str, Any]:
         try:
             parsed = json.loads(candidate)
             if isinstance(parsed, dict):
-                return parsed
+                return _restore_latex_control_chars(parsed)
         except json.JSONDecodeError:
             # Repair common single backslash LaTeX escapes inside JSON strings
             repaired = re.sub(r'(?<!\\)\\(?![\\/"bfnrtu])', r"\\\\", candidate)
             try:
                 parsed = json.loads(repaired)
                 if isinstance(parsed, dict):
-                    return parsed
+                    return _restore_latex_control_chars(parsed)
             except json.JSONDecodeError:
                 continue
 
     recovered = _recover_truncated_json(cleaned)
     if recovered is not None:
-        return recovered
+        return _restore_latex_control_chars(recovered)
     raise ValueError("LLM response did not contain a valid JSON object")
 
 
@@ -244,9 +273,15 @@ async def post_omniroute_chat(
         [model]
         if model
         else [
-            settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
-            settings.OMNIROUTE_FAST_MODEL or "antigravity/gemini-3.8-flash-low",
-            "omni-channel-combo",
+            c
+            for c in dict.fromkeys(
+                [
+                    "omni-channel-combo",
+                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
+                    settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
+                ]
+            )
+            if c and c != "antigravity/gemini-3.8-flash-low"
         ]
     )
     # Filter out models with open circuit breakers; always keep primary fallback if all tripped
@@ -288,7 +323,7 @@ async def post_omniroute_chat(
             "max_tokens": max_tokens,
         }
         try:
-            per_attempt = min(timeout_s, HEDGE_DEADLINE_S + 1.0)
+            per_attempt = min(timeout_s, max(HEDGE_DEADLINE_S + 2.5, 4.5))
             async with httpx.AsyncClient(timeout=httpx.Timeout(per_attempt, connect=3.0)) as client:
                 resp = await client.post(url, headers=_build_headers(), json=payload)
                 resp.raise_for_status()
@@ -305,7 +340,7 @@ async def post_omniroute_chat(
         import asyncio
         tasks = [asyncio.create_task(_race_one(m)) for m in candidates]
         done, pending = await asyncio.wait(
-            tasks, timeout=HEDGE_DEADLINE_S, return_when=asyncio.FIRST_COMPLETED
+            tasks, timeout=min(timeout_s, max(HEDGE_DEADLINE_S + 2.3, 4.0)), return_when=asyncio.FIRST_COMPLETED
         )
         for p in pending:
             p.cancel()
@@ -361,7 +396,7 @@ async def post_omniroute_chat(
         ))
 
     last_exc: Exception | None = None
-    per_attempt = timeout_s
+    per_attempt = min(timeout_s, 14.0)
     async with httpx.AsyncClient(timeout=httpx.Timeout(per_attempt, connect=3.0)) as client:
         for candidate_model in candidates:
             payload: dict[str, Any] = {
@@ -385,6 +420,7 @@ async def post_omniroute_chat(
                     return text
             except Exception as exc:
                 last_exc = exc
+                _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
                 continue
     if last_exc is not None:
         raise last_exc
@@ -401,19 +437,27 @@ async def stream_omniroute_chat(
 ) -> AsyncIterator[str]:
     """Stream text deltas from OmniRoute SSE chat completions with fast failover."""
     url = f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/chat/completions"
-    candidates = (
+    orig_candidates = (
         [model]
         if model
         else [
-            settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
-            settings.OMNIROUTE_FAST_MODEL or "antigravity/gemini-3.8-flash-low",
-            "omni-channel-combo",
+            c
+            for c in dict.fromkeys(
+                [
+                    "omni-channel-combo",
+                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
+                    settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
+                ]
+            )
+            if c and c != "antigravity/gemini-3.8-flash-low"
         ]
     )
+    candidates = [m for m in dict.fromkeys(orig_candidates) if not _is_circuit_open(m)] or orig_candidates[:1]
 
     last_exc: Exception | None = None
-    async with httpx.AsyncClient(timeout=httpx.Timeout(22.0, connect=3.0)) as client:
-        for candidate_model in dict.fromkeys(candidates):
+    first_token_deadline_s = 12.0
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=4.0)) as client:
+        for candidate_model in candidates:
             payload: dict[str, Any] = {
                 "model": candidate_model,
                 "messages": [
@@ -425,10 +469,14 @@ async def stream_omniroute_chat(
                 "stream": True,
             }
             yielded_any = False
+            started_at = time.monotonic()
             try:
                 async with client.stream("POST", url, headers=_build_headers(), json=payload) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():
+                        if not yielded_any and (time.monotonic() - started_at) > first_token_deadline_s:
+                            _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
+                            break
                         if not line.startswith("data:"):
                             continue
                         body = line[5:].strip()
@@ -449,14 +497,17 @@ async def stream_omniroute_chat(
                             yielded_any = True
                             yield str(content)
                 if yielded_any:
+                    _ewma_update(candidate_model, time.monotonic() - started_at)
                     return
             except Exception as exc:
                 last_exc = exc
                 if yielded_any:
                     return
+                _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
                 continue
     if last_exc is not None:
         raise last_exc
+    raise RuntimeError("OmniRoute stream yielded no content tokens")
 
 
 async def generate_omniroute_image(

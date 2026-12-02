@@ -30,6 +30,12 @@ export interface BoardStepRendererProps {
   embedded?: boolean;
   /** Move on by itself a moment after each step is finished. */
   autoAdvance?: boolean;
+  /** Same as autoAdvance: the live lecture uses this name. */
+  autoPlay?: boolean;
+  /** Writing speed multiplier: 1 is normal, 2 is twice as fast (clamped to 0.6 to 2.5). */
+  speed?: number;
+  /** Text shown while the lesson is being prepared. */
+  loadingLabel?: string;
   isLoading: boolean;
   isPaused: boolean;
   userWaitingForClick: boolean;
@@ -122,6 +128,9 @@ export function BoardStepRenderer({
   history,
   embedded = false,
   autoAdvance = false,
+  autoPlay = false,
+  speed = 1,
+  loadingLabel,
   isLoading,
   isPaused,
   userWaitingForClick,
@@ -165,11 +174,12 @@ export function BoardStepRenderer({
   }, [board, totalUnits, history]);
 
   // The pencil: one unit per tick. Pausing simply stops scheduling ticks.
+  const unitMs = Math.max(8, Math.round(WRITE_UNIT_MS / Math.min(2.5, Math.max(0.6, speed))));
   useEffect(() => {
     if (isPaused || totalUnits <= 0 || revealed >= totalUnits) return;
-    const id = window.setTimeout(() => setRevealed((r) => Math.min(r + 1, totalUnits)), WRITE_UNIT_MS);
+    const id = window.setTimeout(() => setRevealed((r) => Math.min(r + 1, totalUnits)), unitMs);
     return () => window.clearTimeout(id);
-  }, [isPaused, revealed, totalUnits]);
+  }, [isPaused, revealed, totalUnits, unitMs]);
 
   // Next: finish the line being written first, then move on. Kept in a ref so the Space key always sees the latest.
   const nextRef = useRef<() => void>(() => {});
@@ -181,11 +191,12 @@ export function BoardStepRenderer({
   // Auto-play: move on a moment after each step is finished.
   const advanceRef = useRef(onAdvance);
   advanceRef.current = onAdvance;
+  const auto = autoAdvance || autoPlay;
   useEffect(() => {
-    if (!autoAdvance || isPaused || !finished || !beat) return;
+    if (!auto || isPaused || !finished || !beat) return;
     const id = window.setTimeout(() => advanceRef.current(), AUTO_PAUSE_MS);
     return () => window.clearTimeout(id);
-  }, [autoAdvance, isPaused, finished, beat]);
+  }, [auto, isPaused, finished, beat]);
 
   // Space advances, as the footer says. Only for the history-driven board, so the live teacher board keeps its own keys.
   useEffect(() => {
@@ -202,7 +213,7 @@ export function BoardStepRenderer({
   if (isLoading) {
     return (
       <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px" }}>
-        <p style={{ color: embedded ? "#7719aa" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>Compiling PDF into whiteboard steps…</p>
+        <p style={{ color: embedded ? "#7719aa" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>{loadingLabel || "Preparing live whiteboard chapter…"}</p>
       </div>
     );
   }
@@ -211,7 +222,7 @@ export function BoardStepRenderer({
     return (
       <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px", color: "#94a3b8" }}>
         <p style={{ fontSize: "20px", fontWeight: 600, marginBottom: "8px", color: chrome.title }}>Whiteboard ready</p>
-        <p style={{ fontSize: "14px" }}>Upload a PDF to generate step-by-step whiteboard notes.</p>
+        <p style={{ fontSize: "14px" }}>Ask any topic or click “1-Hr Lecture” to watch the AI teach step by step.</p>
       </div>
     );
   }
@@ -222,7 +233,7 @@ export function BoardStepRenderer({
   let hint = "";
   if (!beat) hint = "Lesson complete.";
   else if (isPaused) hint = "Paused. Press Resume to continue.";
-  else if (autoAdvance) hint = "Auto-play is on.";
+  else if (auto) hint = "Auto-writing and advancing continuously.";
   else if (writing) hint = "Press Space or Finish step to finish this line.";
   else if (userWaitingForClick) hint = "Press Space or Next step to continue.";
 

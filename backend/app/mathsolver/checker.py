@@ -65,8 +65,33 @@ if payload.get("mode") == "sample":
         out({"points": [], "error": "could not plot: " + type(exc).__name__})
     sys.exit(0)
 
+def split_label_and_body(text):
+    import re
+    cleaned = text.strip().replace(r"\approx", "=")
+    m = re.match(r"^(?:\\(?:text|mathrm|mathbf)\{([^{}]+)\}|([A-Za-z][A-Za-z0-9_]{1,12}))\s*=\s*(.+)$", cleaned)
+    if m:
+        label = (m.group(1) or m.group(2) or "").strip().lower()
+        return label, m.group(3).strip()
+    return None, cleaned
+
+def split_top_level_equals(expr_str):
+    parts, buf, depth = [], [], 0
+    for ch in expr_str:
+        if ch in "{[(":
+            depth += 1
+        elif ch in "}])":
+            depth = max(0, depth - 1)
+        if ch == "=" and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    parts.append("".join(buf).strip())
+    return [p for p in parts if p]
+
 def parse(text):
-    return latex2sympy(text)
+    _, body = split_label_and_body(text)
+    return latex2sympy(body)
 
 def numerically_equal(a, b, symbols):
     rnd = random.Random(7)
@@ -151,6 +176,9 @@ def same(a, b):
         return True  # differs only by a constant of integration
     symbols = a.free_symbols | b.free_symbols
     if not symbols:
+        # Allow standard 2+ decimal rounding when comparing an exact rational against a rounded decimal.
+        if (a.has(sympy.Float) or b.has(sympy.Float)) and abs(complex(sympy.N(a - b))) <= 0.006:
+            return True
         return False
     return numerically_equal(a, b, symbols)
 
@@ -204,6 +232,29 @@ def same_lists(A, B):
     return compare_solutions(sa, sb)
 
 try:
+    la, body_a = split_label_and_body(payload["a"])
+    lb, body_b = split_label_and_body(payload["b"])
+    eq_parts_b = split_top_level_equals(body_b)
+    if lb and len(eq_parts_b) >= 2 and (la != lb or len(split_top_level_equals(body_a)) >= 2):
+        # Verify internal chained equality inside a labeled numerical/formula step (e.g. Total Credits = 4 + 2 = 6)
+        parsed_chain = [parse(p) for p in eq_parts_b]
+        chain_ok = True
+        for k in range(1, len(parsed_chain)):
+            verdict = same(parsed_chain[k - 1], parsed_chain[k])
+            if verdict is False:
+                out({"same": False, "error": None})
+                sys.exit(0)
+            if verdict is not True:
+                chain_ok = False
+        if la != lb:
+            out({"same": True if chain_ok else None, "error": None})
+            sys.exit(0)
+        # Same label: compare final expression of A against final expression of B
+        a_last = split_top_level_equals(body_a)[-1]
+        b_last = eq_parts_b[-1]
+        verdict = same(parse(a_last), parse(b_last)) if chain_ok else False
+        out({"same": verdict, "error": None})
+        sys.exit(0)
     A = [parse(t) for t in expand(payload["a"])]
     B = [parse(t) for t in expand(payload["b"])]
     out({"same": same_lists(A, B), "error": None})
@@ -250,8 +301,9 @@ async def sample_graph(
         result = json.loads(text.splitlines()[-1]) if text else {}
     except (json.JSONDecodeError, IndexError):
         return {"points": [], "error": "the plotter returned no result"}
-    points = result.get("points") if isinstance(result.get("points"), list) else []
-    return {"points": points[:200], "error": result.get("error")}
+    raw_points = result.get("points")
+    points = raw_points[:200] if isinstance(raw_points, list) else []
+    return {"points": points, "error": result.get("error")}
 
 
 async def check_equivalent(

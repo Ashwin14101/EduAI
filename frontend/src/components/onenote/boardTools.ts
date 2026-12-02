@@ -9,13 +9,14 @@
  */
 
 import {
-  BOARD_H,
   BOARD_W,
   HIGHLIGHT_COLOR,
   INK_COLORS,
   InkAction,
   InkItem,
   InkState,
+  MAX_BOARD_H,
+  MathStatus,
   PenWidth,
   ShapeKind,
   boundsOf,
@@ -30,7 +31,7 @@ export interface BoardHandle {
 }
 
 export interface ToolParameter {
-  type: "string" | "number" | "boolean" | "integer";
+  type: "string" | "number" | "boolean" | "integer" | "array";
   description: string;
   enum?: readonly string[];
   minimum?: number;
@@ -56,12 +57,15 @@ export interface ItemSummary {
   id: string;
   kind: InkItem["kind"];
   label: string;
+  color: string;
+  latex?: string;
   bounds: { left: number; top: number; right: number; bottom: number };
 }
 
 const COLORS = [...INK_COLORS.map((c) => c.value), HIGHLIGHT_COLOR];
 const SHAPES: readonly ShapeKind[] = ["line", "rect", "ellipse"];
 const WIDTHS: readonly PenWidth[] = [2, 4, 8];
+const MATH_STATUSES: readonly MathStatus[] = ["start", "verified", "mismatch", "unverified"];
 const TARGET = "Pick the item by id (from list_ink) or by its exact text.";
 
 const coordinate = (description: string, max: number): ToolParameter => ({ type: "number", description, minimum: 0, maximum: max });
@@ -75,12 +79,45 @@ export const BOARD_TOOLS: ToolSchema[] = [
       properties: {
         text: { type: "string", description: "The text to write.", minLength: 1, maxLength: 80 },
         x: coordinate("Left edge, 0 to 1600.", BOARD_W),
-        y: coordinate("Top edge, 0 to 900.", BOARD_H),
+        y: coordinate("Top edge on endless scrolling sheet.", MAX_BOARD_H),
         size: { type: "number", description: "Font size, 16 to 64.", minimum: 16, maximum: 64 },
         bold: { type: "boolean", description: "Bold text." },
         color: { type: "string", description: "Colour.", enum: COLORS },
       },
       required: ["text", "x", "y"],
+    },
+  },
+  {
+    name: "write_note",
+    description: "Write a multi-line handwritten note or explanation paragraph wrapped cleanly to maxWidth.",
+    parameters: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "The note text (up to 500 characters).", minLength: 1, maxLength: 500 },
+        x: coordinate("Left edge, 0 to 1600.", BOARD_W),
+        y: coordinate("Top edge on endless scrolling sheet.", MAX_BOARD_H),
+        maxWidth: { type: "number", description: "Maximum note width before wrapping (200 to 1500).", minimum: 200, maximum: 1500 },
+        size: { type: "number", description: "Font size, 16 to 48.", minimum: 16, maximum: 48 },
+        bold: { type: "boolean", description: "Bold note." },
+        color: { type: "string", description: "Colour.", enum: COLORS },
+      },
+      required: ["text", "x", "y"],
+    },
+  },
+  {
+    name: "write_math",
+    description: "Write a structured LaTeX mathematical formula or equation on the current page at (x, y).",
+    parameters: {
+      type: "object",
+      properties: {
+        latex: { type: "string", description: "Valid LaTeX formula without $ signs.", minLength: 1, maxLength: 500 },
+        x: coordinate("Left edge, 0 to 1600.", BOARD_W),
+        y: coordinate("Top edge on endless scrolling sheet.", MAX_BOARD_H),
+        size: { type: "number", description: "Base math size, 16 to 56.", minimum: 16, maximum: 56 },
+        color: { type: "string", description: "Colour.", enum: COLORS },
+        status: { type: "string", description: "Verification status badge.", enum: MATH_STATUSES },
+      },
+      required: ["latex", "x", "y"],
     },
   },
   {
@@ -91,13 +128,45 @@ export const BOARD_TOOLS: ToolSchema[] = [
       properties: {
         shape: { type: "string", description: "Which shape.", enum: SHAPES },
         x1: coordinate("Start x.", BOARD_W),
-        y1: coordinate("Start y.", BOARD_H),
+        y1: coordinate("Start y.", MAX_BOARD_H),
         x2: coordinate("End x.", BOARD_W),
-        y2: coordinate("End y.", BOARD_H),
+        y2: coordinate("End y.", MAX_BOARD_H),
         color: { type: "string", description: "Colour.", enum: COLORS },
         width: { type: "integer", description: "Line thickness: 2, 4 or 8.", enum: WIDTHS.map(String) },
       },
       required: ["shape", "x1", "y1", "x2", "y2"],
+    },
+  },
+  {
+    name: "draw_arrow",
+    description: "Draw an arrow from (x1, y1) to (x2, y2) with a clean arrowhead.",
+    parameters: {
+      type: "object",
+      properties: {
+        x1: coordinate("Start x.", BOARD_W),
+        y1: coordinate("Start y.", MAX_BOARD_H),
+        x2: coordinate("End x (arrowhead).", BOARD_W),
+        y2: coordinate("End y (arrowhead).", MAX_BOARD_H),
+        color: { type: "string", description: "Colour.", enum: COLORS },
+        width: { type: "integer", description: "Line thickness: 2, 4 or 8.", enum: WIDTHS.map(String) },
+        dashed: { type: "boolean", description: "Use a dashed line." },
+      },
+      required: ["x1", "y1", "x2", "y2"],
+    },
+  },
+  {
+    name: "draw_path",
+    description: "Draw a multi-point curve, axis plot, bracket, or freeform vector stroke on the current page.",
+    parameters: {
+      type: "object",
+      properties: {
+        points: { type: "array", description: "Array of [x, y] pairs (2 to 200 points) in 0..1600 x 0..900." },
+        color: { type: "string", description: "Colour.", enum: COLORS },
+        width: { type: "integer", description: "Line thickness: 2, 4 or 8.", enum: WIDTHS.map(String) },
+        dashed: { type: "boolean", description: "Dashed path." },
+        arrowEnd: { type: "boolean", description: "Add an arrowhead at the final point." },
+      },
+      required: ["points"],
     },
   },
   {
@@ -212,13 +281,73 @@ function findTarget(state: InkState, page: number, args: Args): InkItem | ToolRe
   if (isResult(text)) return text;
   if (!id && !text) return fail(`Say which item: give "id" or "text". ${TARGET}`);
   const onPage = state.items.filter((i) => i.page === page);
-  const found = id ? onPage.find((i) => i.id === id) : onPage.find((i) => i.kind === "text" && i.text === text);
+  const found = id
+    ? onPage.find((i) => i.id === id)
+    : onPage.find((i) => (i.kind === "text" && i.text === text) || (i.kind === "math" && i.latex === text));
   return found ?? fail(`No item on this page matches ${id ? `id "${id}"` : `text "${text}"`}. Call list_ink to see the items.`);
 }
 
+function wrapNoteLines(raw: string, size: number, bold: boolean, maxWidth: number): string {
+  const charW = size * (bold ? 0.56 : 0.48);
+  const maxChars = Math.max(16, Math.floor(maxWidth / Math.max(8, charW)));
+  const out: string[] = [];
+  for (const para of raw.split("\n")) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      out.push("");
+      continue;
+    }
+    let cur = "";
+    for (const w of words) {
+      if (cur && cur.length + 1 + w.length > maxChars) {
+        out.push(cur);
+        cur = w;
+      } else {
+        cur = cur ? `${cur} ${w}` : w;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out.join("\n");
+}
+
+function hasBalancedBraces(latex: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < latex.length; i++) {
+    if (latex[i] === "\\" && (latex[i + 1] === "{" || latex[i + 1] === "}")) {
+      i++;
+      continue;
+    }
+    if (latex[i] === "{") depth++;
+    else if (latex[i] === "}") {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 function summarise(item: InkItem): ItemSummary {
-  const label = item.kind === "text" ? item.text : item.kind === "shape" ? item.shape : "freehand stroke";
-  return { id: item.id, kind: item.kind, label, bounds: boundsOf(item) };
+  const label =
+    item.kind === "text"
+      ? item.text
+      : item.kind === "math"
+        ? item.latex
+        : item.kind === "shape"
+          ? item.shape
+          : item.kind === "path"
+            ? item.arrowEnd
+              ? "arrow"
+              : "path"
+            : "freehand stroke";
+  return {
+    id: item.id,
+    kind: item.kind,
+    label,
+    color: item.color,
+    ...(item.kind === "math" ? { latex: item.latex } : {}),
+    bounds: boundsOf(item),
+  };
 }
 
 /** Run one tool call on a board. Unknown tools and bad arguments are reported, never thrown. */
@@ -233,7 +362,7 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       if (!text || text.length > 80) return fail(`"text" must be 1 to 80 characters.`);
       const x = readNumber(args, "x", 0, BOARD_W, true);
       if (isResult(x) || x === undefined) return isResult(x) ? x : fail('"x" is required.');
-      const y = readNumber(args, "y", 0, BOARD_H, true);
+      const y = readNumber(args, "y", 0, MAX_BOARD_H, true);
       if (isResult(y) || y === undefined) return isResult(y) ? y : fail('"y" is required.');
       const size = readNumber(args, "size", 16, 64, false);
       if (isResult(size)) return size;
@@ -244,18 +373,70 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       const id = newInkId();
       board.dispatch({
         type: "add",
-        item: { id, page, kind: "text", x, y, text, size: size ?? state.textSize, bold: bold ?? state.textBold, color: color ?? state.textColor },
+        item: { id, page, kind: "text", x, y, text, size: size ?? state.textSize, bold: bold ?? state.textBold, color: color ?? state.textColor, animateWrite: true },
       });
       return { ok: true, message: `Wrote "${text}" on page ${page + 1}.`, id };
+    }
+
+    case "write_note": {
+      const text = readString(args, "text", true);
+      if (isResult(text)) return text;
+      if (!text || text.length > 500) return fail(`"text" must be 1 to 500 characters.`);
+      const x = readNumber(args, "x", 0, BOARD_W, true);
+      if (isResult(x) || x === undefined) return isResult(x) ? x : fail('"x" is required.');
+      const y = readNumber(args, "y", 0, MAX_BOARD_H, true);
+      if (isResult(y) || y === undefined) return isResult(y) ? y : fail('"y" is required.');
+      const size = readNumber(args, "size", 16, 48, false);
+      if (isResult(size)) return size;
+      const maxWidth = readNumber(args, "maxWidth", 200, 1500, false);
+      if (isResult(maxWidth)) return maxWidth;
+      const color = readEnum(args, "color", COLORS);
+      if (isResult(color)) return color;
+      const bold = args.bold;
+      if (bold !== undefined && typeof bold !== "boolean") return fail('"bold" must be true or false.');
+      const noteSize = size ?? 24;
+      const noteBold = bold ?? false;
+      const availWidth = Math.min(maxWidth ?? 680, Math.max(200, BOARD_W - x - 40));
+      const wrapped = wrapNoteLines(text, noteSize, noteBold, availWidth);
+      const id = newInkId();
+      board.dispatch({
+        type: "add",
+        item: { id, page, kind: "text", x, y, text: wrapped, size: noteSize, bold: noteBold, color: color ?? state.textColor, animateWrite: true },
+      });
+      return { ok: true, message: `Wrote note on page ${page + 1}.`, id };
+    }
+
+    case "write_math": {
+      const rawLatex = readString(args, "latex", true);
+      if (isResult(rawLatex)) return rawLatex;
+      const latex = (rawLatex ?? "").trim().replace(/^\$+|\$+$/g, "");
+      if (!latex || latex.length > 500) return fail(`"latex" must be 1 to 500 characters.`);
+      if (!hasBalancedBraces(latex)) return fail(`"latex" has unbalanced curly braces.`);
+      const x = readNumber(args, "x", 0, BOARD_W, true);
+      if (isResult(x) || x === undefined) return isResult(x) ? x : fail('"x" is required.');
+      const y = readNumber(args, "y", 0, MAX_BOARD_H, true);
+      if (isResult(y) || y === undefined) return isResult(y) ? y : fail('"y" is required.');
+      const size = readNumber(args, "size", 16, 56, false);
+      if (isResult(size)) return size;
+      const color = readEnum(args, "color", COLORS);
+      if (isResult(color)) return color;
+      const status = readEnum(args, "status", MATH_STATUSES);
+      if (isResult(status)) return status;
+      const id = newInkId();
+      board.dispatch({
+        type: "add",
+        item: { id, page, kind: "math", x, y, latex, size: size ?? 28, color: color ?? state.textColor, status, animateWrite: true },
+      });
+      return { ok: true, message: `Wrote formula on page ${page + 1}.`, id };
     }
 
     case "draw_shape": {
       const shape = readEnum(args, "shape", SHAPES);
       if (isResult(shape) || shape === undefined) return isResult(shape) ? shape : fail('"shape" is required.');
       const x1 = readNumber(args, "x1", 0, BOARD_W, true);
-      const y1 = readNumber(args, "y1", 0, BOARD_H, true);
+      const y1 = readNumber(args, "y1", 0, MAX_BOARD_H, true);
       const x2 = readNumber(args, "x2", 0, BOARD_W, true);
-      const y2 = readNumber(args, "y2", 0, BOARD_H, true);
+      const y2 = readNumber(args, "y2", 0, MAX_BOARD_H, true);
       for (const v of [x1, y1, x2, y2]) if (isResult(v)) return v;
       const color = readEnum(args, "color", COLORS);
       if (isResult(color)) return color;
@@ -275,9 +456,88 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
           y2: y2 as number,
           color: color ?? state.penColor,
           width: width ? (Number(width) as PenWidth) : state.penWidth,
+          animateWrite: true,
         },
       });
       return { ok: true, message: `Drew a ${shape} on page ${page + 1}.`, id };
+    }
+
+    case "draw_arrow": {
+      const x1 = readNumber(args, "x1", 0, BOARD_W, true);
+      const y1 = readNumber(args, "y1", 0, MAX_BOARD_H, true);
+      const x2 = readNumber(args, "x2", 0, BOARD_W, true);
+      const y2 = readNumber(args, "y2", 0, MAX_BOARD_H, true);
+      for (const v of [x1, y1, x2, y2]) if (isResult(v)) return v;
+      const color = readEnum(args, "color", COLORS);
+      if (isResult(color)) return color;
+      const width = readEnum(args, "width", WIDTHS.map(String) as string[]);
+      if (isResult(width)) return width;
+      const dashed = args.dashed;
+      if (dashed !== undefined && typeof dashed !== "boolean") return fail('"dashed" must be true or false.');
+      const id = newInkId();
+      board.dispatch({
+        type: "add",
+        item: {
+          id,
+          page,
+          kind: "path",
+          points: [
+            [x1 as number, y1 as number],
+            [x2 as number, y2 as number],
+          ],
+          color: color ?? state.penColor,
+          width: width ? (Number(width) as PenWidth) : state.penWidth,
+          dashed: dashed ?? false,
+          arrowEnd: true,
+          animateWrite: true,
+        },
+      });
+      return { ok: true, message: `Drew an arrow on page ${page + 1}.`, id };
+    }
+
+    case "draw_path": {
+      const rawPoints = args.points;
+      if (!Array.isArray(rawPoints) || rawPoints.length < 2 || rawPoints.length > 200) {
+        return fail('"points" must be an array of 2 to 200 [x, y] coordinate pairs.');
+      }
+      const points: [number, number][] = [];
+      for (const pt of rawPoints) {
+        if (
+          !Array.isArray(pt) ||
+          pt.length < 2 ||
+          typeof pt[0] !== "number" ||
+          typeof pt[1] !== "number" ||
+          !Number.isFinite(pt[0]) ||
+          !Number.isFinite(pt[1])
+        ) {
+          return fail("Every point in 'points' must be [x, y] finite numbers.");
+        }
+        points.push([Math.max(0, Math.min(BOARD_W, pt[0])), Math.max(0, Math.min(MAX_BOARD_H, pt[1]))]);
+      }
+      const color = readEnum(args, "color", COLORS);
+      if (isResult(color)) return color;
+      const width = readEnum(args, "width", WIDTHS.map(String) as string[]);
+      if (isResult(width)) return width;
+      const dashed = args.dashed;
+      if (dashed !== undefined && typeof dashed !== "boolean") return fail('"dashed" must be true or false.');
+      const arrowEnd = args.arrowEnd;
+      if (arrowEnd !== undefined && typeof arrowEnd !== "boolean") return fail('"arrowEnd" must be true or false.');
+      const id = newInkId();
+      board.dispatch({
+        type: "add",
+        item: {
+          id,
+          page,
+          kind: "path",
+          points,
+          color: color ?? state.penColor,
+          width: width ? (Number(width) as PenWidth) : state.penWidth,
+          dashed: dashed ?? false,
+          arrowEnd: arrowEnd ?? false,
+          animateWrite: true,
+        },
+      });
+      return { ok: true, message: `Drew a path on page ${page + 1}.`, id };
     }
 
     case "list_ink": {
@@ -294,7 +554,7 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
 
     case "move_ink": {
       const dx = readNumber(args, "dx", -1600, 1600, true);
-      const dy = readNumber(args, "dy", -900, 900, true);
+      const dy = readNumber(args, "dy", -MAX_BOARD_H, MAX_BOARD_H, true);
       if (isResult(dx) || dx === undefined) return isResult(dx) ? dx : fail('"dx" is required.');
       if (isResult(dy) || dy === undefined) return isResult(dy) ? dy : fail('"dy" is required.');
       const target = findTarget(state, page, args);
@@ -314,11 +574,11 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       if (isResult(size)) return size;
       const bold = args.bold;
       if (bold !== undefined && typeof bold !== "boolean") return fail('"bold" must be true or false.');
-      if (target.kind === "text") {
-        if (width !== undefined) return fail("Text has no thickness. Use size or bold instead.");
+      if (target.kind === "text" || target.kind === "math") {
+        if (width !== undefined) return fail("Text and math have no stroke thickness. Use size instead.");
         board.dispatch({ type: "restyleItem", id: target.id, scope: "text", patch: { color: color ?? undefined, size: size ?? undefined, bold: bold ?? undefined } });
       } else {
-        if (size !== undefined || bold !== undefined) return fail("Only text has a size or bold. Use width for strokes and shapes.");
+        if (size !== undefined || bold !== undefined) return fail("Only text/math have a size or bold. Use width for strokes, paths and shapes.");
         board.dispatch({ type: "restyleItem", id: target.id, scope: "pen", patch: { color: color ?? undefined, width: width ? (Number(width) as PenWidth) : undefined } });
       }
       return { ok: true, message: `Restyled ${summarise(target).label}.`, id: target.id };

@@ -479,6 +479,7 @@ export async function planCourseApi(payload: {
   persona_slug?: string;
   learning_style?: string;
   active_pack_id?: string | null;
+  completed_titles?: string[];
 }): Promise<CoursePlanResponse> {
   const res = await fetch(`${getApiBaseUrl()}/api/v1/tutor/course/plan`, {
     method: "POST",

@@ -30,7 +30,7 @@ Reply with ONLY a JSON object, no prose before or after it:
   "title": "2 to 4 words",
   "steps": [
     {
-      "latex": "short equation in LaTeX, no $ signs, under 40 characters, or empty",
+      "latex": "short equation in LaTeX, no $ signs, under 80 characters, wrap words in \\text{}, or empty",
       "text": "your own short reasoning in plain words, under 60 characters, used when latex is empty",
       "op": "the rule used, under 18 characters, e.g. -3 both sides, differentiate",
       "note": "under 10 words"
