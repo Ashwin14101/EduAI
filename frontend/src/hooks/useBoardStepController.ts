@@ -9,8 +9,9 @@
  * 5. Wait for user click or pause timeout before next beat
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api";
+import { SpeechHandle, startTutorSpeech } from "@/lib/speechPlayer";
 
 export interface BoardOp {
   op: "write" | "latex" | "arrow" | "clear_board" | "highlight";
@@ -51,8 +52,14 @@ export interface ActsResponse {
 export interface UseBoardStepControllerProps {
   packId: string;
   sessionId: string;
+  autoPlay?: boolean;
+  playbackSpeed?: number;
+  muted?: boolean;
+  personaVoice?: string;
   onBeatStarted?: (beat: Beat, actNum: number, beatNum: number) => void;
   onBeatCompleted?: (beat: Beat, actNum: number, beatNum: number) => void;
+  onSpokenLine?: (text: string) => void;
+  onActFinished?: () => void;
   onError?: (error: string) => void;
   /** Acts already in memory (e.g. from a PDF upload). When given, no fetch is made. */
   initialActs?: Act[];
@@ -61,8 +68,14 @@ export interface UseBoardStepControllerProps {
 export function useBoardStepController({
   packId,
   sessionId,
+  autoPlay = true,
+  playbackSpeed = 1,
+  muted = false,
+  personaVoice,
   onBeatStarted,
   onBeatCompleted,
+  onSpokenLine,
+  onActFinished,
   onError,
   initialActs,
 }: UseBoardStepControllerProps) {
@@ -73,14 +86,33 @@ export function useBoardStepController({
   const [isPaused, setIsPaused] = useState(false);
   const [userWaitingForClick, setUserWaitingForClick] = useState(false);
   const pauseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const narratorRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<SpeechHandle | null>(null);
+  const finishedKeyRef = useRef<string>("");
+  const callbacksRef = useRef({ onBeatStarted, onBeatCompleted, onSpokenLine, onActFinished, onError });
+  callbacksRef.current = { onBeatStarted, onBeatCompleted, onSpokenLine, onActFinished, onError };
+
+  const stopPlayback = useCallback(() => {
+    if (pauseTimeoutRef.current) {
+      clearTimeout(pauseTimeoutRef.current);
+      pauseTimeoutRef.current = null;
+    }
+    speechRef.current?.cancel();
+    speechRef.current = null;
+  }, []);
 
   // Load acts from backend, unless they were already supplied (e.g. from an upload).
   useEffect(() => {
     if (initialActs && initialActs.length > 0) {
+      stopPlayback();
+      finishedKeyRef.current = "";
       setActs(initialActs);
       setCurrentActNum(0);
       setCurrentBeatNum(0);
+      setUserWaitingForClick(false);
+      setIsLoading(false);
+      return;
+    }
+    if (!packId) {
       setIsLoading(false);
       return;
     }
@@ -95,32 +127,36 @@ export function useBoardStepController({
           throw new Error(`Failed to load acts: ${response.statusText}`);
         }
         const data: ActsResponse = await response.json();
+        finishedKeyRef.current = "";
         setActs(data.acts);
         setCurrentActNum(0);
         setCurrentBeatNum(0);
       } catch (error) {
         const msg = error instanceof Error ? error.message : "Unknown error loading acts";
-        onError?.(msg);
+        callbacksRef.current.onError?.(msg);
       } finally {
         setIsLoading(false);
       }
     };
 
-    if (packId) {
-      fetchActs();
-    }
-  }, [packId, onError, initialActs]);
+    fetchActs();
+  }, [packId, initialActs, stopPlayback]);
 
-  // Auto-advance beats when not paused
+  // Auto-write, speak aloud, and auto-advance beats + chapters seamlessly
   useEffect(() => {
     if (isLoading || isPaused || acts.length === 0) return;
 
     const currentAct = acts[currentActNum];
     if (!currentAct || currentBeatNum >= currentAct.beats.length) {
-      // Move to next act
       if (currentActNum < acts.length - 1) {
-        setCurrentActNum(currentActNum + 1);
+        setCurrentActNum((prev) => prev + 1);
         setCurrentBeatNum(0);
+      } else {
+        const doneKey = `${acts.length}:${acts[0]?.title || ""}:${currentActNum}`;
+        if (finishedKeyRef.current !== doneKey) {
+          finishedKeyRef.current = doneKey;
+          callbacksRef.current.onActFinished?.();
+        }
       }
       return;
     }
@@ -128,54 +164,77 @@ export function useBoardStepController({
     const beat = currentAct.beats[currentBeatNum];
     if (!beat) return;
 
-    // Notify that beat started
-    onBeatStarted?.(beat, currentActNum, currentBeatNum);
+    let cancelled = false;
+    callbacksRef.current.onBeatStarted?.(beat, currentActNum, currentBeatNum);
+    if (beat.narration) callbacksRef.current.onSpokenLine?.(beat.narration);
 
-    // Play narration (if TTS available)
-    if (narratorRef.current && beat.narration) {
-      // In production: generate TTS or use pre-rendered audio
-      // For now: just log
-      console.log("[Narration]", beat.narration);
-    }
-
-    // Handle pause logic
-    if (beat.pause_after) {
+    const shouldPauseForClick = !autoPlay && beat.pause_after;
+    if (shouldPauseForClick) {
       setUserWaitingForClick(true);
-    } else {
-      // Auto-advance after delay
-      pauseTimeoutRef.current = setTimeout(() => {
-        setCurrentBeatNum((prev) => prev + 1);
-        onBeatCompleted?.(beat, currentActNum, currentBeatNum);
-      }, 1200); // 1.2s default beat spacing
+      if (!muted && beat.narration) {
+        const handle = startTutorSpeech(beat.narration, { speed: playbackSpeed, voice: personaVoice });
+        speechRef.current = handle;
+      }
+      return () => {
+        cancelled = true;
+        stopPlayback();
+      };
     }
+
+    setUserWaitingForClick(false);
+    const speed = Math.max(0.6, Math.min(2.2, playbackSpeed));
+    const opsChars = beat.ops.reduce((sum, op) => sum + (op.text?.length || 0) + (op.latex?.length || 0), 0);
+    const writeWaitMs = Math.max(850, Math.min(4200, Math.round((Math.max(18, opsChars) * 24) / speed)));
+
+    const writePromise = new Promise<void>((resolve) => {
+      pauseTimeoutRef.current = setTimeout(resolve, writeWaitMs);
+    });
+    const speechHandle = !muted && beat.narration
+      ? startTutorSpeech(beat.narration, { speed, voice: personaVoice })
+      : { promise: Promise.resolve(), cancel: () => undefined };
+    speechRef.current = speechHandle;
+
+    Promise.all([writePromise, speechHandle.promise]).then(() => {
+      if (cancelled) return;
+      callbacksRef.current.onBeatCompleted?.(beat, currentActNum, currentBeatNum);
+      setCurrentBeatNum((prev) => prev + 1);
+    });
 
     return () => {
-      if (pauseTimeoutRef.current) {
-        clearTimeout(pauseTimeoutRef.current);
-      }
+      cancelled = true;
+      stopPlayback();
     };
   }, [
     isLoading,
     isPaused,
+    autoPlay,
+    playbackSpeed,
+    muted,
+    personaVoice,
     acts,
     currentActNum,
     currentBeatNum,
-    onBeatStarted,
-    onBeatCompleted,
+    stopPlayback,
   ]);
 
-  // User clicks to advance when waiting
-  const advanceToNextBeat = () => {
-    if (userWaitingForClick) {
-      const currentAct = acts[currentActNum];
-      const beat = currentAct?.beats[currentBeatNum];
-      if (beat) {
-        onBeatCompleted?.(beat, currentActNum, currentBeatNum);
-      }
-      setUserWaitingForClick(false);
-      setCurrentBeatNum((prev) => prev + 1);
+  // Advance immediately when the student clicks Next step (works in both manual and auto-play)
+  const advanceToNextBeat = useCallback(() => {
+    stopPlayback();
+    const currentAct = acts[currentActNum];
+    const beat = currentAct?.beats[currentBeatNum];
+    if (beat) {
+      callbacksRef.current.onBeatCompleted?.(beat, currentActNum, currentBeatNum);
     }
-  };
+    setUserWaitingForClick(false);
+    setCurrentBeatNum((prev) => prev + 1);
+  }, [acts, currentActNum, currentBeatNum, stopPlayback]);
+
+  const jumpToBeat = useCallback((actIdx: number, beatIdx = 0) => {
+    stopPlayback();
+    setUserWaitingForClick(false);
+    setCurrentActNum(Math.max(0, actIdx));
+    setCurrentBeatNum(Math.max(0, beatIdx));
+  }, [stopPlayback]);
 
   // Get current beat for rendering
   const getCurrentBeat = (): Beat | null => {
@@ -194,6 +253,7 @@ export function useBoardStepController({
     userWaitingForClick,
     setIsPaused,
     advanceToNextBeat,
+    jumpToBeat,
     totalProgress: `${currentActNum + 1}/${acts.length} acts • Beat ${currentBeatNum + 1}`,
   };
 }

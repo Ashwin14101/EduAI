@@ -5,10 +5,20 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from backend.app.core.llm_client import extract_json_object, post_omniroute_chat
 from backend.app.explainer import pdf_lesson
+from backend.app.explainer.board_agent import (
+    BoardAgentRequest,
+    BoardAgentResponse,
+    OneNoteLecturePlanRequest,
+    OneNoteLecturePlanResponse,
+    plan_onenote_lecture,
+    run_board_agent,
+    stream_board_agent,
+)
 from backend.app.explainer.explain import (
     SYSTEM_PROMPT,
     Explanation,
@@ -17,6 +27,7 @@ from backend.app.explainer.explain import (
     parse_explanation,
 )
 from backend.app.explainer.pdf_lesson import CHUNK_TIMEOUT_S, PdfLesson, PdfLessonError, PdfTextError, explain_pdf
+from backend.app.knowledge.compiler import search_pack_chunks
 
 router = APIRouter()
 
@@ -91,3 +102,59 @@ async def explain_pdf_on_board(
     except PdfLessonError as exc:
         status = 503 if exc.kind == "model" else 502
         raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+
+async def _load_pack_context(body: BoardAgentRequest) -> str:
+    if not body.active_pack_id:
+        return ""
+    try:
+        query = body.prompt
+        if any(w in query.lower() for w in ("explain", "summarize", "summary", "pdf", "document", "notes", "all")):
+            query = f"{query} overview key concepts formulas equations examples"
+        hits = await search_pack_chunks(body.active_pack_id, query, top_k=12)
+        return "\n".join(f"[Page {c['page']}] {c['heading']}: {c['snippet']}" for c in hits)
+    except Exception:
+        return ""
+
+
+@router.post("/agent", response_model=BoardAgentResponse)
+async def explain_board_agent(body: BoardAgentRequest) -> BoardAgentResponse:
+    """Have the AI agent generate validated OneNote board tool calls step by step."""
+    pack_ctx = await _load_pack_context(body)
+    try:
+        return await run_board_agent(body, pack_ctx=pack_ctx, ask_chat=post_omniroute_chat)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI tutor is not reachable right now. Start the model server and try again.",
+        ) from exc
+
+
+@router.post("/agent/stream")
+async def explain_board_agent_stream(body: BoardAgentRequest) -> StreamingResponse:
+    """Stream validated OneNote board tool steps via SSE as soon as each step completes."""
+    pack_ctx = await _load_pack_context(body)
+    return StreamingResponse(
+        stream_board_agent(body, pack_ctx=pack_ctx),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/lecture/plan", response_model=OneNoteLecturePlanResponse)
+async def plan_onenote_lecture_route(body: OneNoteLecturePlanRequest) -> OneNoteLecturePlanResponse:
+    """Dynamically plan a multi-chapter (~60 min) OneNote lecture via live AI."""
+    pack_ctx = await _load_pack_context(
+        BoardAgentRequest(prompt=body.topic, active_pack_id=body.active_pack_id)
+    )
+    try:
+        return await plan_onenote_lecture(body, pack_ctx=pack_ctx, ask_chat=post_omniroute_chat)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The AI planner is not reachable right now. Start the model server and try again.",
+        ) from exc

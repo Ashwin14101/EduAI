@@ -85,6 +85,7 @@ class CoursePlanRequest(BaseModel):
     persona_slug: str = Field(default="intuition_storyteller")
     learning_style: str = Field(default="visual")
     active_pack_id: str | None = None
+    completed_titles: list[str] = Field(default_factory=list)
 
 
 class CourseAct(BaseModel):
@@ -420,34 +421,47 @@ async def plan_continuous_course(req: CoursePlanRequest) -> CoursePlanResponse:
     )
     if pack_ctx:
         user_prompt += f"\nAnchor lecture chapters to student's uploaded notes:\n{pack_ctx}\n"
+    if req.completed_titles:
+        prev_list = ", ".join(req.completed_titles[-15:])
+        user_prompt += f"\nDo NOT repeat already-covered chapters ({prev_list}). Plan the NEXT advanced sequence starting right after them.\n"
 
     course_id = f"course_{abs(hash(req.topic)) % 100000}"
-    try:
-        raw = await post_omniroute_chat(sys_prompt, user_prompt, temperature=0.4, max_tokens=2000)
-        parsed = extract_json_object(raw)
-        raw_acts = parsed.get("acts") or []
-        acts = [
-            CourseAct(
-                act_number=int(a.get("act_number", idx + 1)),
-                title=str(a.get("title", f"Chapter {idx + 1}")),
-                estimated_minutes=max(3, int(a.get("estimated_minutes", a.get("duration_minutes", 6)))),
-                focus_objective=str(a.get("focus_objective", "")),
-                recommended_canvas=str(a.get("recommended_canvas", "chalkboard")),
-                key_terms=[str(t) for t in (a.get("key_terms") or [])][:5],
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            raw = await post_omniroute_chat(
+                sys_prompt,
+                user_prompt,
+                temperature=0.35 if attempt == 0 else 0.2,
+                max_tokens=1600,
+                timeout_s=14.0,
             )
-            for idx, a in enumerate(raw_acts)
-        ]
-        if acts:
-            return CoursePlanResponse(
-                course_id=course_id,
-                topic=req.topic,
-                total_estimated_minutes=sum(a.estimated_minutes for a in acts),
-                persona_slug=req.persona_slug,
-                acts=acts,
-                source="omniroute_live",
-            )
-    except Exception as exc:
-        logger.warning("OmniRoute course plan fallback used: %s", exc)
+            parsed = extract_json_object(raw)
+            raw_acts = parsed.get("acts") or []
+            start_num = len(req.completed_titles) + 1
+            acts = [
+                CourseAct(
+                    act_number=int(a.get("act_number", start_num + idx)) if not req.completed_titles else start_num + idx,
+                    title=str(a.get("title", f"Chapter {start_num + idx}")),
+                    estimated_minutes=max(3, int(a.get("estimated_minutes", a.get("duration_minutes", 6)))),
+                    focus_objective=str(a.get("focus_objective", "")),
+                    recommended_canvas=str(a.get("recommended_canvas", "chalkboard")),
+                    key_terms=[str(t) for t in (a.get("key_terms") or [])][:5],
+                )
+                for idx, a in enumerate(raw_acts)
+            ]
+            if acts:
+                return CoursePlanResponse(
+                    course_id=course_id,
+                    topic=req.topic,
+                    total_estimated_minutes=sum(a.estimated_minutes for a in acts),
+                    persona_slug=req.persona_slug,
+                    acts=acts,
+                    source="omniroute_live",
+                )
+        except Exception as exc:
+            last_exc = exc
+    logger.warning("OmniRoute course plan fallback used: %s", last_exc)
 
     # Minimal offline outline only when OmniRoute is unreachable
     acts = [
@@ -500,41 +514,20 @@ async def generate_course_beat(req: CourseBeatRequest) -> CourseBeatResponse:
             pack_ctx = ""
 
     sys_prompt = (
-        f"You are EduAI ({req.persona_slug}) teaching live at a digital blackboard, Act {req.act_number}/{req.total_acts}.\n"
+        f"You are EduAI ({req.persona_slug}) teaching live at a whiteboard, Act {req.act_number}/{req.total_acts}.\n"
         f"{persona_prompt}\n"
-        "NEVER use cliché boilerplate analogies or vague storytelling titles. Teach step-by-step from first principles.\n"
-        "Use a clear 5-step board structure in `line_by_line`:\n"
-        "  1) Core Intuition (why it works), 2) Governing Equation (`board_latex` + `symbol_glossary` for EVERY token), "
-        "3) Step-by-Step Mechanism, 4) Worked Tiny-Numbers Example (real arithmetic), 5) Edge Case / Takeaway.\n"
-        "Respond ONLY with valid compact JSON (no markdown fences) containing keys:\n"
-        "narration_script (fresh 60-95 word intro tailored uniquely to this chapter),\n"
-        "line_by_line (list of 5 progressive chalkboard steps in exact teaching order: "
-        "{line_number, content (short crystal-clear board statement or formula), "
-        "board_latex (clean KaTeX math expression if mathematical, else empty string), "
-        "symbol_glossary (list of {symbol, meaning} defining every token/variable in this line), "
-        "what_is_what (1-2 simple conversational sentences explaining why we write this step), "
-        "spoken_line (2 natural spoken sentences explaining ONLY this step clearly while writing it), "
-        "highlight_token (single key word/symbol to spotlight), "
-        "visual_tag ('intuition'|'formula'|'code'|'example'|'summary')}),\n"
-        "board_steps (REQUIRED: list of sequential chalkboard steps that the AI actually DRAWS live. "
-        "Each step is {step_number, narration (the spoken explanation played WHILE this step draws), "
-        "ops: list of primitive board ops the model itself places on the board — NOT hardcoded. "
-        "Supported op types: write ({op:'write', id, x, y, text, size, color, underline, latex?}), "
-        "line ({op:'line', id, x, y, x2, y2, color, width, dash?}), "
-        "arrow ({op:'arrow', id, x, y, x2, y2, color, width}), "
-        "rect ({op:'rect', id, x, y, x2, y2, color, width, dash?}), "
-        "path ({op:'path', id, points:[[x,y],...], color, width}), "
-        "ellipse ({op:'ellipse', id, x, y, x2, y2, color, width}), "
-        "erase ({op:'erase', id}). Use x in [0,1600], y in [0,900], 3-5 steps, "
-        "each step small (1-3 ops). "
-        "CRITICAL FOR MATH: For ANY mathematical content (formulas, CGPA, derivatives, integrals, GPA calculations, equations), "
-        "ALWAYS emit as a `write` op with `latex` field set to clean KaTeX (e.g., '\\\\frac{total\\\\ gpa\\\\ points}{total\\\\ credits}' "
-        "for CGPA). Never use plain text for math—use \\\\frac, \\\\sum, \\\\prod, \\\\sqrt, \\\\int, etc. "
-        "Example CGPA step: {op:'write', id:'cgpa_1', x:50, y:100, latex:'\\\\text{CGPA} = \\\\frac{\\\\sum (\\\\text{Grade} \\\\times \\\\text{Credits})}{\\\\sum \\\\text{Credits}}', size:28, color:'#ffb700'}.),\n"
-        "recommended_canvas (STRICTLY one word: 'chalkboard', '3d', 'math', 'python', or 'visual'),\n"
-        "key_formula_latex, mermaid_diagram (compact valid Mermaid flowchart LR),\n"
-        "scene_3d_spec (null unless recommended_canvas=='3d'),\n"
-        "python_code_walkthrough, image_prompt, checkpoint_question, expected_answer, summary_for_next_beat."
+        "Teach step-by-step from first principles cleanly and concisely (NEVER boilerplate).\n"
+        "Respond ONLY with valid compact JSON (no markdown fences) containing:\n"
+        "- narration_script: fresh 40-65 word intro specific to this chapter\n"
+        "- line_by_line: list of 4 progressive chalkboard steps in teaching order "
+        "(1 Intuition, 2 Key Formula with KaTeX board_latex & symbol_glossary, 3 Worked Numerical Example, 4 Takeaway):\n"
+        "  each item = {line_number, content (concise line), board_latex (valid KaTeX or ''), "
+        "symbol_glossary: [{symbol, meaning}], what_is_what (1 short sentence), "
+        "spoken_line (1-2 clear spoken sentences while writing), highlight_token, visual_tag ('intuition'|'formula'|'code'|'example'|'summary')}\n"
+        "- recommended_canvas: 'chalkboard'|'3d'|'math'|'python'|'visual'\n"
+        "- key_formula_latex, mermaid_diagram (compact Mermaid flowchart LR), python_code_walkthrough (optional concise snippet), "
+        "checkpoint_question, expected_answer, summary_for_next_beat.\n"
+        "IMPORTANT: Escape all LaTeX backslashes in JSON (e.g. \\\\frac{a}{b}, \\\\text{CGPA})."
     )
     user_prompt = (
         f"Course Topic: {req.topic}\n"
@@ -548,24 +541,36 @@ async def generate_course_beat(req: CourseBeatRequest) -> CourseBeatResponse:
     if pack_ctx:
         user_prompt += f"\nUploaded Study Material Context:\n{pack_ctx}\n"
 
+    import time
+
+    last_exc: Exception | None = None
+    t0 = time.monotonic()
+    for attempt in range(2):
+        try:
+            raw = await post_omniroute_chat(
+                sys_prompt,
+                user_prompt,
+                temperature=0.4 if attempt == 0 else 0.2,
+                max_tokens=1150,
+                timeout_s=18.0,
+            )
+            parsed = extract_json_object(raw)
+            beat_svg = ""
+            raw_lines = parsed.get("line_by_line") or []
+            break
+        except Exception as exc:
+            last_exc = exc
+            if (time.monotonic() - t0) > 12.0:
+                break
+    else:
+        raw = ""
+        parsed = {}
+        beat_svg = ""
+        raw_lines = []
+
     try:
-        beat_coro = post_omniroute_chat(
-            sys_prompt,
-            user_prompt,
-            model="antigravity/gemini-3-flash",
-            temperature=0.5,
-            max_tokens=2400,
-            timeout_s=18.0,
-        )
-        svg_coro = generate_board_diagram_svg(
-            BoardDiagramRequest(topic=f"{req.topic} — {req.act_title}", context=req.focus_objective)
-        )
-        raw, svg_res = await asyncio.gather(beat_coro, svg_coro, return_exceptions=True)
-        if isinstance(raw, BaseException):
-            raise raw
-        beat_svg = str(svg_res.svg) if isinstance(svg_res, BoardDiagramResponse) and svg_res.svg else ""
-        parsed = extract_json_object(raw)
-        raw_lines = parsed.get("line_by_line") or []
+        if last_exc is not None and not parsed:
+            raise last_exc
         lines = [
             LineAnnotation(
                 line_number=int(item.get("line_number", idx + 1)),

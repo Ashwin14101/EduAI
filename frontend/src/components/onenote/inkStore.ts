@@ -9,12 +9,16 @@
  * Coordinates are in the board's 1600 x 900 space, so ink stays in place when the window resizes.
  */
 
+import { estimateMeasure, layoutLatex } from "@/lib/handMath";
+
 export const BOARD_W = 1600;
 export const BOARD_H = 900;
+export const MAX_BOARD_H = 24000;
 
-export type InkTool = "select" | "pen" | "highlighter" | "eraser" | "text" | "line" | "rect" | "ellipse";
+export type InkTool = "select" | "pen" | "highlighter" | "eraser" | "text" | "math" | "line" | "rect" | "ellipse";
 export type PenWidth = 2 | 4 | 8;
 export type ShapeKind = "line" | "rect" | "ellipse";
+export type MathStatus = "start" | "verified" | "mismatch" | "unverified";
 
 export const INK_COLORS = [
   { name: "Graphite", value: "#3d3d3d" }, // the default: the same dark grey as a hand-written note
@@ -36,6 +40,7 @@ interface InkBase {
   id: string;
   page: number;
   color: string;
+  animateWrite?: boolean;
 }
 
 export interface InkStroke extends InkBase {
@@ -64,7 +69,24 @@ export interface InkText extends InkBase {
   bold: boolean;
 }
 
-export type InkItem = InkStroke | InkShape | InkText;
+export interface InkPath extends InkBase {
+  kind: "path";
+  points: [number, number][];
+  width: number;
+  dashed?: boolean;
+  arrowEnd?: boolean;
+}
+
+export interface InkMath extends InkBase {
+  kind: "math";
+  x: number;
+  y: number;
+  latex: string;
+  size: number;
+  status?: MathStatus;
+}
+
+export type InkItem = InkStroke | InkShape | InkText | InkPath | InkMath;
 
 export interface InkState {
   tool: InkTool;
@@ -132,12 +154,19 @@ export interface RestylePatch {
   bold?: boolean;
 }
 
-/** Apply a style to one item. "pen" touches strokes and shapes; "text" touches typed notes only. */
+/** Apply a style to one item. "pen" touches strokes, shapes and paths; "text" touches typed notes and math. */
 export function restyleItem(item: InkItem, patch: RestylePatch, scope: "pen" | "text"): InkItem {
-  if (scope === "pen" && item.kind !== "text") {
-    const width = patch.width !== undefined && !(item.kind === "stroke" && item.highlight) ? patch.width : item.width;
-    const color = patch.color ?? item.color;
-    return color === item.color && width === item.width ? item : { ...item, color, width };
+  if (scope === "pen") {
+    if (item.kind === "stroke") {
+      const width = patch.width !== undefined && !item.highlight ? patch.width : item.width;
+      const color = patch.color ?? item.color;
+      return color === item.color && width === item.width ? item : { ...item, color, width };
+    }
+    if (item.kind === "shape" || item.kind === "path") {
+      const width = patch.width ?? item.width;
+      const color = patch.color ?? item.color;
+      return color === item.color && width === item.width ? item : { ...item, color, width };
+    }
   }
   if (scope === "text" && item.kind === "text") {
     const next = {
@@ -147,6 +176,14 @@ export function restyleItem(item: InkItem, patch: RestylePatch, scope: "pen" | "
       bold: patch.bold ?? item.bold,
     };
     return next.color === item.color && next.size === item.size && next.bold === item.bold ? item : next;
+  }
+  if (scope === "text" && item.kind === "math") {
+    const next = {
+      ...item,
+      color: patch.color ?? item.color,
+      size: patch.size ?? item.size,
+    };
+    return next.color === item.color && next.size === item.size ? item : next;
   }
   return item;
 }
@@ -232,9 +269,18 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+/** Return rendered width and height of a handwritten LaTeX formula in board units. */
+export function estimateMathDimensions(latex: string, size: number): { w: number; h: number } {
+  const layout = layoutLatex(latex, size, estimateMeasure);
+  return {
+    w: Math.max(size * 2.4, Math.min(1420, Math.round(layout.width + size * 1.15))),
+    h: Math.max(size * 1.45, Math.round(layout.ascent + layout.descent + 16)),
+  };
+}
+
 /** The bounding box of an item, in board units, including its line width. */
 export function boundsOf(item: InkItem): { left: number; top: number; right: number; bottom: number } {
-  if (item.kind === "stroke") {
+  if (item.kind === "stroke" || item.kind === "path") {
     const xs = item.points.map((p) => p[0]);
     const ys = item.points.map((p) => p[1]);
     const half = item.width / 2;
@@ -249,15 +295,35 @@ export function boundsOf(item: InkItem): { left: number; top: number; right: num
       bottom: Math.max(item.y1, item.y2) + half,
     };
   }
-  // Text: an approximate box. Glyphs average about 0.55 em wide (0.62 when bold).
+  if (item.kind === "math") {
+    const { w, h } = estimateMathDimensions(item.latex, item.size);
+    return { left: item.x, top: item.y, right: item.x + w, bottom: item.y + h };
+  }
+  // Text (supports multi-line notes separated by \n): approximate bounding box.
+  const lines = item.text.split("\n");
+  const maxLen = Math.max(1, ...lines.map((l) => l.length));
   const charWidth = item.size * (item.bold ? 0.62 : 0.55);
-  return { left: item.x, top: item.y, right: item.x + item.text.length * charWidth, bottom: item.y + item.size * 1.25 };
+  return {
+    left: item.x,
+    top: item.y,
+    right: item.x + maxLen * charWidth,
+    bottom: item.y + lines.length * item.size * 1.25,
+  };
 }
 
 /** True if the point (x, y) touches the item, with `radius` board units of slack. */
 export function hitTest(item: InkItem, x: number, y: number, radius: number): boolean {
   if (item.kind === "stroke") {
     const reach = item.width / 2 + radius;
+    return item.points.some(([px, py]) => Math.hypot(px - x, py - y) <= reach);
+  }
+  if (item.kind === "path") {
+    const reach = item.width / 2 + radius;
+    for (let i = 1; i < item.points.length; i++) {
+      if (distanceToSegment(x, y, item.points[i - 1][0], item.points[i - 1][1], item.points[i][0], item.points[i][1]) <= reach) {
+        return true;
+      }
+    }
     return item.points.some(([px, py]) => Math.hypot(px - x, py - y) <= reach);
   }
   if (item.kind === "shape" && item.shape === "line") {
@@ -272,10 +338,27 @@ export function eraseAt(items: InkItem[], x: number, y: number, radius: number):
   return items.filter((item) => !hitTest(item, x, y, radius));
 }
 
+/** Estimate natural human stylus writing duration (ms) for an AI-added board item at 1x speed. */
+export function estimateItemWriteMs(item: { kind: InkItem["kind"]; text?: string; latex?: string }): number {
+  if (item.kind === "text") {
+    const chars = (item.text || "").replace(/\s+/g, "").length;
+    return Math.max(650, Math.min(7500, chars * 65));
+  }
+  if (item.kind === "math") {
+    const visible = (item.latex || "")
+      .replace(/\\[a-zA-Z]+/g, "X")
+      .replace(/[{}^_\s]/g, "");
+    return Math.max(700, Math.min(6500, visible.length * 75 + 260));
+  }
+  return 750;
+}
+
 /** Move an item by (dx, dy) board units. */
 export function moveItem(item: InkItem, dx: number, dy: number): InkItem {
   if (dx === 0 && dy === 0) return item;
-  if (item.kind === "stroke") return { ...item, points: item.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
+  if (item.kind === "stroke" || item.kind === "path") {
+    return { ...item, points: item.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
+  }
   if (item.kind === "shape") return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
   return { ...item, x: item.x + dx, y: item.y + dy };
 }

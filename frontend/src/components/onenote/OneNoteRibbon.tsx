@@ -18,6 +18,7 @@ import {
   PenTool,
   Plus,
   Redo2,
+  Sigma,
   Slash,
   Square,
   Trash2,
@@ -296,7 +297,12 @@ export function OneNoteRibbon({
   } else if (tab === "insert") {
     content = (
       <>
-        <Group caption="Text">{toolButton("text", "Text box", <Type size={16} />)}</Group>
+        <Group caption="Text & Math">
+          <div style={rowStyle}>
+            {toolButton("text", "Text box", <Type size={16} />)}
+            {toolButton("math", "Math formula (LaTeX)", <Sigma size={16} />)}
+          </div>
+        </Group>
         <Group caption="Shapes">
           <div style={rowStyle}>
             {toolButton("line", "Line", <Slash size={16} />)}

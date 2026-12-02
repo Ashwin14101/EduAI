@@ -25,6 +25,9 @@ export interface BoardStepRendererProps {
   history?: Beat[];
   /** Light styling for use inside the OneNote-style frame, instead of the dark lesson panel. */
   embedded?: boolean;
+  autoPlay?: boolean;
+  speed?: number;
+  loadingLabel?: string;
   isLoading: boolean;
   isPaused: boolean;
   userWaitingForClick: boolean;
@@ -34,8 +37,7 @@ export interface BoardStepRendererProps {
 }
 
 // One writing unit is one character of text (a formula or arrow is a few units).
-// 45 ms per unit writes about 22 characters a second, close to a person writing by hand.
-const WRITE_UNIT_MS = 45;
+const WRITE_UNIT_MS = 22;
 
 function toPlacement(beat: Beat): { beat_number: number; title: string | undefined; ops: NonNullable<Beat["ops"]> } {
   return { beat_number: beat.beat_number, title: beat.title, ops: beat.ops ?? [] };
@@ -113,6 +115,9 @@ export function BoardStepRenderer({
   beat,
   history,
   embedded = false,
+  autoPlay = false,
+  speed = 1,
+  loadingLabel,
   isLoading,
   isPaused,
   userWaitingForClick,
@@ -160,18 +165,21 @@ export function BoardStepRenderer({
     }
     let shown = 1;
     setRevealed(1);
+    const intervalMs = Math.max(8, Math.round(WRITE_UNIT_MS / Math.max(0.6, Math.min(2.5, speed))));
     const timer = window.setInterval(() => {
       shown += 1;
       setRevealed(Math.min(shown, totalUnits));
       if (shown >= totalUnits) window.clearInterval(timer);
-    }, WRITE_UNIT_MS);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [board, totalUnits, history]);
+  }, [board, totalUnits, history, speed]);
 
   if (isLoading) {
     return (
       <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px" }}>
-        <p style={{ color: embedded ? "#7719aa" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>Compiling PDF into whiteboard steps…</p>
+        <p style={{ color: embedded ? "#7719aa" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>
+          {loadingLabel || "Preparing live whiteboard chapter…"}
+        </p>
       </div>
     );
   }
@@ -180,7 +188,7 @@ export function BoardStepRenderer({
     return (
       <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px", color: chrome.muted }}>
         <p style={{ fontSize: "20px", fontWeight: 600, marginBottom: "8px", color: chrome.title }}>Whiteboard ready</p>
-        <p style={{ fontSize: "14px" }}>Upload a PDF to generate step-by-step whiteboard notes.</p>
+        <p style={{ fontSize: "14px" }}>Ask any topic or click “1-Hr Lecture” to watch the AI teach step by step.</p>
       </div>
     );
   }
@@ -233,7 +241,11 @@ export function BoardStepRenderer({
         <span>
           Board page {board.pages.length} · this step {percentWritten}% written
         </span>
-        {userWaitingForClick && <span style={{ color: accent, fontWeight: 600 }}>Click “Next step” or press space to continue</span>}
+        {autoPlay && !isPaused ? (
+          <span style={{ color: accent, fontWeight: 600 }}>Auto-writing &amp; advancing continuously</span>
+        ) : userWaitingForClick ? (
+          <span style={{ color: accent, fontWeight: 600 }}>Click “Next step” or press space to continue</span>
+        ) : null}
       </div>
     </div>
   );

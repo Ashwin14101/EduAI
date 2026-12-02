@@ -18,15 +18,20 @@ export interface OneNotePageListProps {
   selected: number;
   onSelect: (index: number) => void;
   label: string;
+  onAddPage?: () => void;
 }
 
 const ACCENT = "#7719aa";
 
-export function OneNotePageList({ pages, selected, onSelect, label }: OneNotePageListProps) {
+export function OneNotePageList({ pages, selected, onSelect, label, onAddPage }: OneNotePageListProps) {
   return (
     <nav aria-label={label} style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%", background: "#faf9f8" }}>
       <div
         style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "6px",
           fontSize: "12px",
           fontWeight: 600,
           color: "#323130",
@@ -36,7 +41,28 @@ export function OneNotePageList({ pages, selected, onSelect, label }: OneNotePag
           letterSpacing: "0.04em",
         }}
       >
-        {label}
+        <span>{label}</span>
+        {onAddPage ? (
+          <button
+            type="button"
+            onClick={onAddPage}
+            aria-label="Add page"
+            title="Add a new OneNote page"
+            style={{
+              background: "#ead7f5",
+              color: ACCENT,
+              border: `1px solid ${ACCENT}`,
+              borderRadius: "4px",
+              padding: "2px 8px",
+              fontSize: "11px",
+              fontWeight: 600,
+              cursor: "pointer",
+              textTransform: "none",
+            }}
+          >
+            + Page
+          </button>
+        ) : null}
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: "6px 0", overflowY: "auto", flex: 1 }}>
         {pages.map((page, i) => {

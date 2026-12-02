@@ -34,10 +34,49 @@ const C_BG_AMBER = "#fef3c7";
 const C_BG_TEAL = "#ccfbf1";
 const C_BG_CORAL = "#ffe4e6";
 
+/** Recursively convert nested \frac{num}{den} and \dfrac{num}{den} into clean readable division. */
+function convertNestedFractions(str: string): string {
+  let out = "";
+  let i = 0;
+  while (i < str.length) {
+    const matchLen = str.startsWith("\\dfrac", i) || str.startsWith("\\tfrac", i) ? 6 : str.startsWith("\\frac", i) ? 5 : 0;
+    if (matchLen > 0) {
+      let j = i + matchLen;
+      while (j < str.length && str[j] === " ") j++;
+      if (str[j] === "{") {
+        let depth = 1;
+        const numStart = ++j;
+        while (j < str.length && depth > 0) {
+          if (str[j] === "{") depth++;
+          else if (str[j] === "}") depth--;
+          j++;
+        }
+        const num = str.slice(numStart, j - 1);
+        while (j < str.length && str[j] === " ") j++;
+        if (str[j] === "{") {
+          depth = 1;
+          const denStart = ++j;
+          while (j < str.length && depth > 0) {
+            if (str[j] === "{") depth++;
+            else if (str[j] === "}") depth--;
+            j++;
+          }
+          const den = str.slice(denStart, j - 1);
+          out += `(${convertNestedFractions(num)}) / (${convertNestedFractions(den)})`;
+          i = j;
+          continue;
+        }
+      }
+    }
+    out += str[i++];
+  }
+  return out;
+}
+
 /** Convert LaTeX expressions into clean, readable Unicode chalkboard notation. */
 export function latexToBoardChalk(input: string): string {
   if (!input) return "";
-  let s = input.replace(/\$/g, "").trim();
+  let s = convertNestedFractions(input.replace(/\$/g, "").trim());
   const patterns: Array<[RegExp, string]> = [
     [/\\text\{([^}]*)\}/g, "$1"],
     [/\\mathrm\{([^}]*)\}/g, "$1"],
@@ -49,9 +88,10 @@ export function latexToBoardChalk(input: string): string {
     [/\\mathbb\{N\}/g, "ℕ"],
     [/\\mathbb\{Z\}/g, "ℤ"],
     [/\\mathbb\{C\}/g, "ℂ"],
-    [/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)"],
     [/\\sqrt\{([^}]*)\}/g, "√($1)"],
     [/\\left|\\right/g, ""],
+    [/\\sum_\{([^}]*)\}\^\{([^}]*)\}/g, "∑($1 to $2) "],
+    [/\\sum_\{([^}]*)\}/g, "∑_$1 "],
     [/\\sum|\\Sigma/g, "∑"],
     [/\\prod/g, "∏"],
     [/\\int/g, "∫"],

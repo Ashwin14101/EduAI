@@ -97,6 +97,8 @@ interface LiveTeacherBoardProps {
   activePackId?: string;
   /** Acts already compiled from an upload; the step controller uses these instead of fetching. */
   initialActs?: Act[];
+  autoPlay?: boolean;
+  playbackSpeed?: number;
   pinnedLatex?: string;
   externalMermaid?: { id: number; diagram: string } | null;
   height?: string;
@@ -119,6 +121,8 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   personaVoice,
   activePackId,
   initialActs,
+  autoPlay = true,
+  playbackSpeed = 1,
   pinnedLatex,
   externalMermaid,
   height = "100%",
@@ -174,7 +178,7 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
             ...(line.content ? [{ op: "write", id: `l${i}-text`, x: 0, y: 0, text: String(line.content) }] : []),
             ...(line.board_latex ? [{ op: "latex", id: `l${i}-latex`, x: 0, y: 0, latex: String(line.board_latex) }] : []),
           ],
-          pause_after: true,
+          pause_after: !autoPlay,
           math_validated: true,
         })),
         page: 1,
@@ -182,20 +186,35 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
         total_beats: lessonLines.length,
       } as Act,
     ];
-  }, [lesson]);
+  }, [lesson, autoPlay]);
 
   // Board step controller for AI-generated step-by-step rendering
   const boardStepController = useBoardStepController({
     packId: activePackId || "",
     sessionId: sessionId || "default-session",
+    autoPlay,
+    playbackSpeed,
+    personaVoice,
     initialActs: initialActs ?? (lessonActs.length > 0 ? lessonActs : undefined),
+    onSpokenLine: onActiveSpokenText,
+    onActFinished: onLessonFinished,
     onBeatStarted: (beat) => {
+      setIsAiSpeaking(true);
+      mouthEnergyRef.current = 0.65;
       console.log(`📋 Beat started: ${beat.beat_number} - ${beat.narration.substring(0, 50)}`);
     },
     onBeatCompleted: (beat) => {
+      mouthEnergyRef.current = 0.15;
       console.log(`✅ Beat completed: ${beat.beat_number}`);
     },
   });
+
+  const visibleHistory = useMemo(() => {
+    const act = boardStepController.acts[boardStepController.currentActNum];
+    if (!act || act.beats.length === 0) return undefined;
+    const upto = Math.min(act.beats.length, boardStepController.currentBeatNum + 1);
+    return act.beats.slice(0, Math.max(1, upto));
+  }, [boardStepController.acts, boardStepController.currentActNum, boardStepController.currentBeatNum]);
 
   const excalidrawAPI = useRef<ExcalidrawImperativeAPI | null>(null);
 
@@ -731,6 +750,9 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           <div style={{ width: "100%", height: "100%", background: "#1a1a2e", padding: 20 }}>
             <BoardStepRenderer
               beat={boardStepController.currentBeat}
+              history={visibleHistory}
+              autoPlay={autoPlay}
+              speed={playbackSpeed}
               isLoading={boardStepController.isLoading}
               isPaused={boardStepController.isPaused}
               userWaitingForClick={boardStepController.userWaitingForClick}
@@ -778,8 +800,8 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
         )}
       </div>
 
-      {/* 3D Avatar Persona Educator Floating PiP Widget */}
-      {lectureState.active && (
+      {/* 3D Avatar Persona Educator Floating PiP Widget (Excalidraw mode only; board_step uses side HUD) */}
+      {lectureState.active && renderMode === "excalidraw" && (
         <div
           style={{
             position: "absolute",
@@ -904,8 +926,8 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
         </div>
       )}
 
-      {/* Active Lecture Controls */}
-      {lectureState.active && (
+      {/* Active Lecture Controls (Excalidraw mode only; board_step renders controls cleanly in header & HUD) */}
+      {lectureState.active && renderMode === "excalidraw" && (
         <div
           style={{
             position: "absolute",

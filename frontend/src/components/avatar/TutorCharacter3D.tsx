@@ -387,7 +387,10 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
 
       const speakTarget = speakingRef.current ? 1 : 0;
       smoothedSpeak += (speakTarget - smoothedSpeak) * Math.min(1, dt * 6);
-      const mouthTarget = Math.max(0, Math.min(1, mouthEnergyRef.current || 0));
+      const cadence = speakingRef.current
+        ? 0.24 + 0.52 * Math.abs(Math.sin(elapsed * 11.5)) * (0.62 + 0.38 * Math.sin(elapsed * 5.1))
+        : 0;
+      const mouthTarget = Math.max(cadence, Math.min(1, mouthEnergyRef.current || 0));
       smoothedMouth += (mouthTarget - smoothedMouth) * Math.min(1, dt * 18);
 
       // Breathing and a slow idle sway
