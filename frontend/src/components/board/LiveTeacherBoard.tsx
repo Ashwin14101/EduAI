@@ -7,6 +7,8 @@ import React, {
   useCallback,
   useMemo,
 } from "react";
+import * as THREE from "three";
+import { UnrealBloomPass } from "@/lib/postprocess";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
@@ -15,6 +17,11 @@ import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBo
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { useBoardStepController, type Act } from "@/hooks/useBoardStepController";
 import { TutorCharacter3D as ThreeHumanHost } from "@/components/avatar/TutorCharacter3D";
+
+// EduAI design system: production-grade aesthetic tokens
+// --fg: primary foreground, --fg-muted: secondary text, --border-strong: form/element borders
+// --bg-primary: main card/panel bg, --bg-secondary: subtle overlay/bg, --accent-teal: primary accent
+// --accent-amber: secondary accent for highlights/CTA, used with clsx for conditional classes
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];
