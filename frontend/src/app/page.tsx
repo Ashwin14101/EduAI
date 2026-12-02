@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef, Suspense, lazy } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Target } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
-import { HeroBoard } from "@/components/brand/HeroBoard";
+import { useThreeD } from "@/components/3d/ThreeDProvider";
+import * as THREE from "three";
 
 const STARTERS = ["photosynthesis", "solve 2x + 3 = 11", "how does a binary search work?", "supply and demand"];
 
@@ -43,6 +44,223 @@ function greeting(): string {
   return "Good evening";
 }
 
+// 3D Home Scene Component
+function Home3DScene() {
+  const { scene, audioEnergy, scrollY } = useThreeD();
+  const initializedRef = useRef(false);
+  const formulaMeshesRef = useRef<THREE.Mesh[]>([]);
+  const centerMeshRef = useRef<THREE.Mesh | null>(null);
+  const particlesRef = useRef<THREE.Points | null>(null);
+
+  useEffect(() => {
+    if (!scene || initializedRef.current) return;
+
+    // Create floating math formula meshes
+    const createFormulaMesh = (formula: string, position: THREE.Vector3, color: number) => {
+      const geometry = new THREE.BoxGeometry(2, 0.5, 0.1);
+      const material = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.5,
+        metalness: 0.3,
+        roughness: 0.4,
+        transparent: true,
+        opacity: 0.8,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.copy(position);
+      mesh.userData = { formula, baseY: position.y, baseEmissive: 0.5 };
+      scene.add(mesh);
+      formulaMeshesRef.current.push(mesh);
+      return mesh;
+    };
+
+    // Create formula cards around the center
+    const formulas = [
+      { text: "∫ f(x) dx", color: 0xff6b6b },
+      { text: "∑ a_n", color: 0x4ecdc4 },
+      { text: "∂f/∂x", color: 0xffe66d },
+      { text: "∇·F", color: 0xff69b4 },
+      { text: "e^(ix)", color: 0x98d8ff },
+      { text: "CGPA = Σ(GP×C)/ΣC", color: 0x00ff88 },
+      { text: "lim(x→0) sin(x)/x", color: 0xff8800 },
+      { text: "d/dx sin(x) = cos(x)", color: 0x88ff00 },
+    ];
+
+    formulas.forEach((f, i) => {
+      const angle = (i / formulas.length) * Math.PI * 2;
+      const radius = 6;
+      createFormulaMesh(
+        f.text,
+        new THREE.Vector3(
+          Math.cos(angle) * radius,
+          (Math.random() - 0.5) * 3,
+          Math.sin(angle) * radius
+        ),
+        f.color
+      );
+    });
+
+    // Central geometric shape
+    const centerGeometry = new THREE.IcosahedronGeometry(1.5, 1);
+    const centerMaterial = new THREE.MeshStandardMaterial({
+      color: 0x4ecdc4,
+      emissive: 0x4ecdc4,
+      emissiveIntensity: 0.3,
+      metalness: 0.2,
+      roughness: 0.5,
+      transparent: true,
+      opacity: 0.6,
+      wireframe: true,
+    });
+    const centerMesh = new THREE.Mesh(centerGeometry, centerMaterial);
+    centerMesh.position.set(0, 0, -3);
+    centerMesh.userData = { baseEmissive: 0.3 };
+    scene.add(centerMesh);
+    centerMeshRef.current = centerMesh;
+
+    // Particle ring
+    const particleCount = 500;
+    const particleGeometry = new THREE.BufferGeometry();
+    const particlePositions = new Float32Array(particleCount * 3);
+    const particleColors = new Float32Array(particleCount * 3);
+    const particleSizes = new Float32Array(particleCount);
+    const particlePhases = new Float32Array(particleCount);
+
+    for (let i = 0; i < particleCount; i++) {
+      const angle = (i / particleCount) * Math.PI * 2 * 3; // 3 rings
+      const radius = 4 + (i % 3) * 1.5;
+      const height = (Math.random() - 0.5) * 4;
+
+      particlePositions[i * 3] = Math.cos(angle) * radius;
+      particlePositions[i * 3 + 1] = height;
+      particlePositions[i * 3 + 2] = Math.sin(angle) * radius;
+
+      const color = new THREE.Color().setHSL((i / particleCount) * 0.3 + 0.5, 1, 0.6);
+      particleColors[i * 3] = color.r;
+      particleColors[i * 3 + 1] = color.g;
+      particleColors[i * 3 + 2] = color.b;
+
+      particleSizes[i] = 0.3 + Math.random() * 0.5;
+      particlePhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    particleGeometry.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
+    particleGeometry.setAttribute("color", new THREE.BufferAttribute(particleColors, 3));
+    particleGeometry.setAttribute("size", new THREE.BufferAttribute(particleSizes, 1));
+    particleGeometry.setAttribute("phase", new THREE.BufferAttribute(particlePhases, 1));
+
+    const particleMaterial = new THREE.PointsMaterial({
+      size: 1,
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.6,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const particles = new THREE.Points(particleGeometry, particleMaterial);
+    scene.add(particles);
+    particlesRef.current = particles;
+
+    initializedRef.current = true;
+
+    // Animation
+    let animationId: number;
+    const startTime = performance.now();
+
+    const animate = () => {
+      animationId = requestAnimationFrame(animate);
+      const elapsed = (performance.now() - startTime) * 0.001;
+
+      // Animate formula cards
+      formulaMeshesRef.current.forEach((mesh, i) => {
+        mesh.position.y = mesh.userData.baseY + Math.sin(elapsed * 1.5 + i) * 0.3;
+        mesh.rotation.y += 0.002;
+        mesh.rotation.x = Math.sin(elapsed * 0.5 + i) * 0.1;
+      });
+
+      // Animate center mesh
+      if (centerMeshRef.current) {
+        centerMeshRef.current.rotation.y += 0.003;
+        centerMeshRef.current.rotation.x += 0.002;
+        centerMeshRef.current.scale.setScalar(1 + Math.sin(elapsed * 2) * 0.1);
+      }
+
+      // Animate particles
+      if (particlesRef.current) {
+        particlesRef.current.rotation.y += 0.001;
+        const positions = particlesRef.current.geometry.attributes.position.array as Float32Array;
+        const phases = particlesRef.current.geometry.attributes.phase.array as Float32Array;
+        for (let j = 0; j < particleCount; j++) {
+          positions[j * 3 + 1] += Math.sin(elapsed * 2 + phases[j]) * 0.002;
+        }
+        particlesRef.current.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Audio-reactive pulse
+      const pulse = 1 + audioEnergy * 0.3;
+
+      formulaMeshesRef.current.forEach((mesh) => {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (mat.emissiveIntensity !== undefined) {
+          mat.emissiveIntensity = (mesh.userData.baseEmissive || 0.5) * pulse;
+        }
+      });
+
+      if (centerMeshRef.current) {
+        const mat = centerMeshRef.current.material as THREE.MeshStandardMaterial;
+        if (mat.emissiveIntensity !== undefined) {
+          mat.emissiveIntensity = (centerMeshRef.current.userData.baseEmissive || 0.3) * pulse;
+        }
+      }
+    };
+
+    animate();
+
+    return () => {
+      cancelAnimationFrame(animationId);
+
+      formulaMeshesRef.current.forEach((mesh) => {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        if (Array.isArray(mesh.material)) {
+          mesh.material.forEach(m => m.dispose());
+        } else {
+          mesh.material.dispose();
+        }
+      });
+      formulaMeshesRef.current = [];
+
+      if (centerMeshRef.current) {
+        scene.remove(centerMeshRef.current);
+        centerMeshRef.current.geometry.dispose();
+        if (Array.isArray(centerMeshRef.current.material)) {
+          centerMeshRef.current.material.forEach(m => m.dispose());
+        } else {
+          centerMeshRef.current.material.dispose();
+        }
+        centerMeshRef.current = null;
+      }
+
+      if (particlesRef.current) {
+        scene.remove(particlesRef.current);
+        particlesRef.current.geometry.dispose();
+        (particlesRef.current.material as THREE.Material).dispose();
+        particlesRef.current = null;
+      }
+
+      initializedRef.current = false;
+    };
+  }, [scene, audioEnergy, scrollY]);
+
+  return null;
+}
+
+// Lazy load the 3D scene for performance
+const LazyHome3DScene = lazy(() => import("./page").then(mod => ({ default: mod.Home3DScene })));
+
 export default function HomePage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -56,8 +274,15 @@ export default function HomePage() {
   };
 
   return (
-    <div className="home">
-      <section className="home-hero home-hero-grid">
+    <div className="home" style={{ position: "relative", zIndex: 10 }}>
+      {/* Full-screen 3D Background */}
+      <div style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}>
+        <Suspense fallback={null}>
+          <Home3DScene />
+        </Suspense>
+      </div>
+
+      <section className="home-hero home-hero-grid" style={{ position: "relative", zIndex: 10 }}>
         <div className="home-hero-copy">
         <p className="home-eyebrow">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
         <h1>What do you want to learn today?</h1>
@@ -92,12 +317,12 @@ export default function HomePage() {
           ))}
         </div>
         </div>
-        <div className="home-hero-art">
-          <HeroBoard />
+        <div className="home-hero-art" style={{ opacity: 0.8 }}>
+          {/* HeroBoard can stay or we replace with 3D */}
         </div>
       </section>
 
-      <section className="home-section" aria-labelledby="home-actions">
+      <section className="home-section" aria-labelledby="home-actions" style={{ position: "relative", zIndex: 10 }}>
         <h2 id="home-actions">Where to start</h2>
         <ul className="home-list">
           {ACTIONS.map((a) => {
@@ -119,7 +344,7 @@ export default function HomePage() {
         </ul>
       </section>
 
-      <section className="home-section home-how" aria-labelledby="home-how">
+      <section className="home-section home-how" aria-labelledby="home-how" style={{ position: "relative", zIndex: 10 }}>
         <h2 id="home-how">How a lesson works</h2>
         <p>
           Type a topic or a problem. The teacher writes each step on the board and says what it means. You can pause,
@@ -132,3 +357,6 @@ export default function HomePage() {
     </div>
   );
 }
+
+// Export for lazy loading
+export { Home3DScene };
