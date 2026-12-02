@@ -1851,5 +1851,5 @@ svg {
   letter-spacing: 0.01em;
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--fg-dim);
+  color: var(--fg-muted);
 }
