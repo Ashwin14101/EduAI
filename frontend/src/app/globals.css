@@ -1522,7 +1522,7 @@ svg {
 }
 .logo-body {
   display: inline-flex;
-  transition: transform 0.2s ease-out, filter 0.3s ease;
+  transition: transform 0.2s ease-out;
   filter: drop-shadow(0 6px 16px rgba(245, 158, 11, 0.35));
 }
 .logo-body.logo-hover {
@@ -1573,9 +1573,11 @@ svg {
   transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.35s ease, border-color 0.35s ease;
   will-change: transform;
 }
-.tilt:hover {
-  --lift: -4px;
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(168, 85, 247, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .tilt:hover {
+    --lift: -4px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(168, 85, 247, 0.35);
+  }
 }
 .tilt-glare {
   position: absolute;
@@ -1748,4 +1750,106 @@ svg {
 .home-card {
   position: relative;
   overflow: hidden;
+}
+
+/* Press feedback: buttons respond the moment they are pressed */
+.btn,
+.login-submit,
+.home-ask button,
+.home-starters button,
+.app-topbar-btn,
+.login-tabs button {
+  transition: transform 150ms ease-out, background-color 150ms ease, border-color 150ms ease;
+}
+.btn:active,
+.login-submit:active,
+.home-ask button:active,
+.home-starters button:active,
+.app-topbar-btn:active,
+.login-tabs button:active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .login-submit,
+  .home-ask button,
+  .home-starters button,
+  .app-topbar-btn,
+  .login-tabs button {
+    transition: none !important;
+  }
+  .btn:active,
+  .login-submit:active,
+  .home-ask button:active,
+  .home-starters button:active,
+  .app-topbar-btn:active,
+  .login-tabs button:active {
+    transform: none;
+  }
+}
+
+/* ---- Home: a ruled list and a plain paragraph, not a card grid ---- */
+.home-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.home-list li {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.home-row {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 16px;
+  align-items: start;
+  padding: 20px 4px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.home-row-icon {
+  color: #fbbf24;
+  padding-top: 3px;
+}
+.home-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.home-row-title {
+  font-family: var(--font-serif);
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+.home-row-text {
+  color: var(--fg-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.home-row:hover .home-row-title,
+.home-row:focus-visible .home-row-title {
+  text-decoration: underline;
+  text-decoration-color: #fbbf24;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.home-row:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.home-how p {
+  max-width: 62ch;
+  color: var(--fg-muted);
+  line-height: 1.7;
+  font-size: 1rem;
+  margin: 0 0 14px;
+}
+/* Sidebar group labels in sentence case, not capitals */
+.app-sidebar-title {
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-dim);
 }

@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Target } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
 import { HeroBoard } from "@/components/brand/HeroBoard";
-import { TiltCard } from "@/components/brand/TiltCard";
 
 const STARTERS = ["photosynthesis", "solve 2x + 3 = 11", "how does a binary search work?", "supply and demand"];
 
@@ -61,7 +60,7 @@ export default function HomePage() {
       <section className="home-hero home-hero-grid">
         <div className="home-hero-copy">
         <p className="home-eyebrow">{greeting()}{firstName ? `, ${firstName}` : ""}</p>
-        <h1>What do you want to <span className="shimmer-text">learn</span> today?</h1>
+        <h1>What do you want to learn today?</h1>
         <p className="home-lead">Ask a topic or a problem. Your AI teacher writes it out on the board, one step at a time.</p>
 
         <form
@@ -100,40 +99,34 @@ export default function HomePage() {
 
       <section className="home-section" aria-labelledby="home-actions">
         <h2 id="home-actions">Where to start</h2>
-        <div className="home-cards">
+        <ul className="home-list">
           {ACTIONS.map((a) => {
             const Icon = a.icon;
             return (
-              <TiltCard key={a.href} href={a.href}>
-                <span className="home-card-icon">
-                  <Icon size={20} aria-hidden="true" />
-                </span>
-                <span className="home-card-title">{a.title}</span>
-                <span className="home-card-text">{a.text}</span>
-              </TiltCard>
+              <li key={a.href}>
+                <Link href={a.href} className="home-row">
+                  <span className="home-row-icon">
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <span className="home-row-body">
+                    <span className="home-row-title">{a.title}</span>
+                    <span className="home-row-text">{a.text}</span>
+                  </span>
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
 
-      <section className="home-section home-steps" aria-labelledby="home-how">
+      <section className="home-section home-how" aria-labelledby="home-how">
         <h2 id="home-how">How a lesson works</h2>
-        <ol>
-          <li>
-            <strong>Ask</strong>
-            <span>Type a topic, a problem, or upload your notes.</span>
-          </li>
-          <li>
-            <strong>Watch</strong>
-            <span>The teacher writes each step, and you can pause or skip ahead at any time.</span>
-          </li>
-          <li>
-            <strong>Practise</strong>
-            <span>Write on the board yourself, then ask a doubt if a step is unclear.</span>
-          </li>
-        </ol>
+        <p>
+          Type a topic or a problem. The teacher writes each step on the board and says what it means. You can pause,
+          or skip ahead at any time. Then write the working yourself, and ask a doubt if a step is unclear.
+        </p>
         <Link href="/goals" className="home-goal-link">
-          <Target size={16} aria-hidden="true" /> Set a goal for this week
+          Set a goal for this week
         </Link>
       </section>
     </div>
