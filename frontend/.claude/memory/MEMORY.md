@@ -1,21 +1,21 @@
 ## Session Edits
-- **Tested** `rtk tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:27)
-- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:27
-- **Tested** `rtk tsc --noEmit 2>&1 | head -30` →  (2026-12-01 12:27)
-- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 12:26
-- **Edited** `src/hooks/useBoardStepController.ts` at 2026-12-01 12:26
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:26)
-- **Tested** `rtk tsc --noEmit 2>&1 | head -40` →  (2026-12-01 12:24)
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/api/knowledge.py` at 2026-12-01 12:24
-- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:24
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/engine/lecture_conductor.py` at 2026-12-01 12:23
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/knowledge/compiler.py` at 2026-12-01 12:23
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/concepts/latex_validator.py` at 2026-12-01 12:23
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit 2>&1` →  (2026-12-01 12:22)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && npx tsc --noEmit 2>&1 | head -20` →  (2026-12-01 12:17)
-- **Edited** `/Users/kothaashwin/Documents/Class_Project/EduAI/backend/app/knowledge/compiler.py` at 2026-12-01 12:15
-- **Tested** `rtk tsc --noEmit 2>&1` →  (2026-12-01 12:14)
-- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:14
-- **Edited** `src/hooks/useBoardStepController.ts` at 2026-12-01 12:14
-- **Edited** `src/hooks/useReadyPlayerMeAvatar.ts` at 2026-12-01 12:13
-- **Edited** `src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:13
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-04 15:04)
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/nice-but-i-see-encapsulated-lake.md` at 2026-12-04 14:41
+- **Tested** `rtk tsc --noEmit` →  (2026-12-04 14:38)
+- **Edited** `src/app/page.tsx` at 2026-12-04 14:37
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-04 13:04)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-04 12:57)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:48)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:40)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:35)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:33)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:18)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit` →  (2026-12-03 00:10)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-02 23:26
+- **Tested** `./node_modules/.bin/tsc --noEmit` →  (2026-12-02 23:19)
+- **Edited** `src/components/board/LiveTeacherBoard.tsx` at 2026-12-02 23:19
+- **Tested** `./node_modules/.bin/tsc --noEmit` →  (2026-12-02 23:15)
+- **Tested** `npx tsc --noEmit 2>&1 | head -20` →  (2026-12-02 23:12)
+- **Tested** `./node_modules/.bin/tsc --noEmit` →  (2026-12-02 23:10)
+- **Tested** `./node_modules/.bin/tsc --noEmit 2>&1 | head -40` →  (2026-12-02 23:10)
+- **Edited** `src/components/board/Crazy3DChaos.tsx` at 2026-12-02 23:08

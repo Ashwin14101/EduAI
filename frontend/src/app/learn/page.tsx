@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { Suspense, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { OneNoteTutorWorkspace } from "@/components/onenote/OneNoteTutorWorkspace";
 import { useThreeD } from "@/components/3d/ThreeDProvider";
 import { VectorCalculus3DScene } from "@/components/3d/VectorCalculus3DScene";
@@ -11,6 +12,8 @@ function Learn3DScene({ question }: { question: string }) {
   const { scene, audioEnergy } = useThreeD();
   const initializedRef = useRef(false);
   const formulaMeshesRef = useRef<THREE.Mesh[]>([]);
+  const audioEnergyRef = useRef(audioEnergy);
+  audioEnergyRef.current = audioEnergy;
 
   useEffect(() => {
     if (!scene || initializedRef.current) return;
@@ -78,7 +81,7 @@ function Learn3DScene({ question }: { question: string }) {
         }
       });
 
-      const pulse = 1 + audioEnergy * 0.4;
+      const pulse = 1 + audioEnergyRef.current * 0.4;
       formulaMeshesRef.current.forEach((mesh) => {
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat.emissiveIntensity !== undefined) {
@@ -103,21 +106,14 @@ function Learn3DScene({ question }: { question: string }) {
       formulaMeshesRef.current = [];
       initializedRef.current = false;
     };
-  }, [scene, audioEnergy, question]);
+  }, [scene, question]);
 
   return null;
 }
 
-/** Learn: the board where the AI teacher writes. A question from the home page or top bar arrives as ?q=. */
-export default function LearnPage() {
-  const [question, setQuestion] = useState<string | null>(null);
-
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q");
-    setQuestion(q ?? "");
-  }, []);
-
-  if (question === null) return null;
+function LearnContent() {
+  const searchParams = useSearchParams();
+  const question = searchParams.get("q") ?? "";
 
   return (
     <div style={{ position: "relative", zIndex: 10 }}>
@@ -128,5 +124,14 @@ export default function LearnPage() {
       </div>
       <OneNoteTutorWorkspace key={question} initialPrompt={question} />
     </div>
+  );
+}
+
+/** Learn: the board where the AI teacher writes. A question from the home page or top bar arrives as ?q=. */
+export default function LearnPage() {
+  return (
+    <Suspense fallback={null}>
+      <LearnContent />
+    </Suspense>
   );
 }

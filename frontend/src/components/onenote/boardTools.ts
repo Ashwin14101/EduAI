@@ -22,6 +22,7 @@ import {
   boundsOf,
   newInkId,
 } from "@/components/onenote/inkStore";
+import { measurePenText } from "@/lib/penStrokes";
 
 /** What a board exposes to the tools: a snapshot of the state, the current page, and dispatch. */
 export interface BoardHandle {
@@ -287,9 +288,10 @@ function findTarget(state: InkState, page: number, args: Args): InkItem | ToolRe
   return found ?? fail(`No item on this page matches ${id ? `id "${id}"` : `text "${text}"`}. Call list_ink to see the items.`);
 }
 
-function wrapNoteLines(raw: string, size: number, bold: boolean, maxWidth: number): string {
-  const charW = size * (bold ? 0.56 : 0.48);
-  const maxChars = Math.max(16, Math.floor(maxWidth / Math.max(8, charW)));
+export function wrapNoteLines(raw: string, size: number, bold: boolean, maxWidth: number): string {
+  const scale = bold ? 1.06 : 1.0;
+  const budget = Math.max(120, maxWidth);
+  const fits = (candidate: string) => measurePenText(candidate, size) * scale <= budget;
   const out: string[] = [];
   for (const para of raw.split("\n")) {
     const words = para.trim().split(/\s+/).filter(Boolean);
@@ -299,11 +301,12 @@ function wrapNoteLines(raw: string, size: number, bold: boolean, maxWidth: numbe
     }
     let cur = "";
     for (const w of words) {
-      if (cur && cur.length + 1 + w.length > maxChars) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (cur && !fits(next)) {
         out.push(cur);
         cur = w;
       } else {
-        cur = cur ? `${cur} ${w}` : w;
+        cur = next;
       }
     }
     if (cur) out.push(cur);
@@ -350,10 +353,32 @@ function summarise(item: InkItem): ItemSummary {
   };
 }
 
+/** Ensure new text/math ink never overlaps existing text/math on the same page. */
+function findClearY(items: InkItem[], page: number, candidate: InkItem): number {
+  const cb = boundsOf(candidate);
+  const candW = Math.max(40, cb.right - cb.left);
+  const candH = Math.max(24, cb.bottom - cb.top);
+  let cy = cb.top;
+  const pageTextMath = items
+    .filter((it) => it.page === page && (it.kind === "text" || it.kind === "math"))
+    .map((it) => boundsOf(it))
+    .sort((a, b) => a.top - b.top);
+  for (const eb of pageTextMath) {
+    const horizOverlap = Math.min(cb.left + candW, eb.right) > Math.max(cb.left, eb.left) - 10;
+    if (horizOverlap && cy < eb.bottom + 8 && cy + candH > eb.top) {
+      cy = Math.min(MAX_BOARD_H - 60, Math.round(eb.bottom + 10));
+    }
+  }
+  return cy;
+}
+
 /** Run one tool call on a board. Unknown tools and bad arguments are reported, never thrown. */
 export function runBoardTool(board: BoardHandle, name: string, args: Args): ToolResult {
   const state = board.getState();
   const page = board.getPage();
+
+  const animateMsRaw = readNumber(args, "animateMs", 80, 30000, false);
+  const animateMs = isResult(animateMsRaw) ? undefined : animateMsRaw;
 
   switch (name) {
     case "write_text": {
@@ -370,10 +395,19 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       if (isResult(color)) return color;
       const bold = args.bold;
       if (bold !== undefined && typeof bold !== "boolean") return fail('"bold" must be true or false.');
+      const textBold = bold ?? state.textBold;
+      let textSize = size ?? state.textSize;
+      const maxSpan = Math.max(140, BOARD_W - x - 32);
+      const measuredW = measurePenText(text, textSize) * (textBold ? 1.06 : 1.0);
+      if (measuredW > maxSpan) {
+        textSize = Math.max(16, Math.round((textSize * maxSpan) / measuredW));
+      }
       const id = newInkId();
+      const draftItem: InkItem = { id, page, kind: "text", x, y, text, size: textSize, bold: textBold, color: color ?? state.textColor, animateWrite: true, animateMs };
+      const clearY = findClearY(state.items, page, draftItem);
       board.dispatch({
         type: "add",
-        item: { id, page, kind: "text", x, y, text, size: size ?? state.textSize, bold: bold ?? state.textBold, color: color ?? state.textColor, animateWrite: true },
+        item: { ...draftItem, y: clearY },
       });
       return { ok: true, message: `Wrote "${text}" on page ${page + 1}.`, id };
     }
@@ -396,12 +430,14 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       if (bold !== undefined && typeof bold !== "boolean") return fail('"bold" must be true or false.');
       const noteSize = size ?? 24;
       const noteBold = bold ?? false;
-      const availWidth = Math.min(maxWidth ?? 680, Math.max(200, BOARD_W - x - 40));
+      const availWidth = Math.min(maxWidth ?? 680, Math.max(180, BOARD_W - x - 36));
       const wrapped = wrapNoteLines(text, noteSize, noteBold, availWidth);
       const id = newInkId();
+      const draftItem: InkItem = { id, page, kind: "text", x, y, text: wrapped, size: noteSize, bold: noteBold, color: color ?? state.textColor, animateWrite: true, animateMs };
+      const clearY = findClearY(state.items, page, draftItem);
       board.dispatch({
         type: "add",
-        item: { id, page, kind: "text", x, y, text: wrapped, size: noteSize, bold: noteBold, color: color ?? state.textColor, animateWrite: true },
+        item: { ...draftItem, y: clearY },
       });
       return { ok: true, message: `Wrote note on page ${page + 1}.`, id };
     }
@@ -423,9 +459,11 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       const status = readEnum(args, "status", MATH_STATUSES);
       if (isResult(status)) return status;
       const id = newInkId();
+      const draftItem: InkItem = { id, page, kind: "math", x, y, latex, size: size ?? 28, color: color ?? state.textColor, status, animateWrite: true, animateMs };
+      const clearY = findClearY(state.items, page, draftItem);
       board.dispatch({
         type: "add",
-        item: { id, page, kind: "math", x, y, latex, size: size ?? 28, color: color ?? state.textColor, status, animateWrite: true },
+        item: { ...draftItem, y: clearY },
       });
       return { ok: true, message: `Wrote formula on page ${page + 1}.`, id };
     }
@@ -457,6 +495,7 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
           color: color ?? state.penColor,
           width: width ? (Number(width) as PenWidth) : state.penWidth,
           animateWrite: true,
+          animateMs,
         },
       });
       return { ok: true, message: `Drew a ${shape} on page ${page + 1}.`, id };
@@ -490,6 +529,7 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
           dashed: dashed ?? false,
           arrowEnd: true,
           animateWrite: true,
+          animateMs,
         },
       });
       return { ok: true, message: `Drew an arrow on page ${page + 1}.`, id };
@@ -535,6 +575,7 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
           dashed: dashed ?? false,
           arrowEnd: arrowEnd ?? false,
           animateWrite: true,
+          animateMs,
         },
       });
       return { ok: true, message: `Drew a path on page ${page + 1}.`, id };
@@ -594,6 +635,10 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
     case "clear_page":
       board.dispatch({ type: "clearPage", page });
       return { ok: true, message: `Cleared page ${page + 1}.` };
+
+    case "complete_animations":
+      board.dispatch({ type: "completeAnimations" });
+      return { ok: true, message: "Completed pending ink animations." };
 
     case "undo":
       if (state.past.length === 0) return fail("Nothing to undo.");

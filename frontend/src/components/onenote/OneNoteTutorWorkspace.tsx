@@ -36,6 +36,7 @@ import { OneNotePage } from "@/components/onenote/OneNotePageList";
 import { useBoardAgent } from "@/components/onenote/useBoardAgent";
 import { PackSummary, ingestMaterialFile, listMaterials } from "@/lib/api";
 import { ExplainLevel } from "@/lib/explainApi";
+import { unlockTutorAudio } from "@/lib/speechPlayer";
 
 const TutorCharacter3D = dynamic(
   () => import("@/components/avatar/TutorCharacter3D").then((m) => m.TutorCharacter3D),
@@ -209,6 +210,32 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
   };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const autoLaunchedRef = useRef<string>("");
+
+  // Auto-run initial ?q= question once OneNoteBoard registers window.eduBoard (StrictMode safe)
+  useEffect(() => {
+    const clean = initialPrompt.trim();
+    if (clean.length < 2 || autoLaunchedRef.current === clean) return;
+    setPrompt(clean);
+    const tid = window.setTimeout(() => {
+      if (autoLaunchedRef.current === clean) return;
+      autoLaunchedRef.current = clean;
+      void agent.askAgent(clean, {
+        pageIndex: selectedPage,
+        level,
+        activePackId: activePackId || null,
+      });
+    }, 120);
+    return () => window.clearTimeout(tid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt]);
+
+  // Unlock reusable HTMLAudio playback on first pointer interaction anywhere in the workspace
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.addEventListener("pointerdown", unlockTutorAudio, { once: true, passive: true });
+    return () => window.removeEventListener("pointerdown", unlockTutorAudio);
+  }, []);
 
   // Load saved study packs and honor optional ?q= / ?pack= URL parameters on mount.
   useEffect(() => {
@@ -241,7 +268,14 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
 
   const handleWriteAndExplain = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const text = prompt.trim() || (selectedPackTitle ? `Explain "${selectedPackTitle}" clearly on the board.` : "");
+    unlockTutorAudio();
+    let text = prompt.trim() || (selectedPackTitle ? `Explain "${selectedPackTitle}" clearly on the board.` : "");
+    if (!text) {
+      const boardSnap = typeof window !== "undefined" ? window.eduBoard?.run("list_ink") : undefined;
+      if (boardSnap?.items?.length) {
+        text = "Read the question, equation, or notes currently on this board sheet carefully, restate it aloud, and solve or explain it step by step below.";
+      }
+    }
     if (!text) return;
     setUploadError("");
     void agent.askAgent(text, {
@@ -252,6 +286,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
   };
 
   const handleStartLecture = () => {
+    unlockTutorAudio();
     const topic = prompt.trim() || selectedPackTitle;
     if (topic.length < 2) return;
     setUploadError("");
@@ -299,6 +334,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
 
   const handleFollowUp = (e: React.FormEvent) => {
     e.preventDefault();
+    unlockTutorAudio();
     const q = followUp.trim();
     if (!q) return;
     setFollowUp("");
@@ -319,7 +355,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
   };
 
   const cycleSpeed = () => {
-    const next = agent.playbackSpeed >= 2 ? 1 : agent.playbackSpeed >= 1.5 ? 2 : 1.5;
+    const next = agent.playbackSpeed >= 2 ? 0.75 : agent.playbackSpeed >= 1.5 ? 2 : agent.playbackSpeed >= 1 ? 1.5 : 1;
     agent.setPlaybackSpeed(next);
   };
 
@@ -502,6 +538,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
             pagesLabel="Sheets"
             onAddPage={handleAddPage}
             writeSpeed={agent.fastForwardActive ? 20 : agent.playbackSpeed}
+            paused={agent.isPaused}
             defaultShowPages={false}
             focusSectionY={agent.sectionFocusY}
           />
@@ -526,7 +563,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
             <div style={{ height: "196px", position: "relative", borderBottom: "1px solid rgba(255,255,255,0.08)", background: "radial-gradient(ellipse at 50% 35%, rgba(168,85,247,0.38), #0d0f18 72%)" }}>
               <TutorCharacter3D
                 mouthEnergyRef={agent.mouthEnergyRef}
-                isSpeaking={agent.isSpeaking || agent.isWriting}
+                isSpeaking={agent.isSpeaking}
                 isListening={agent.isStreaming}
               />
               <div

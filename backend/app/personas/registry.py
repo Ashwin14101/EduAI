@@ -26,6 +26,12 @@ For every concept you teach:
 Tone: Clear, rigorous, engaging.""",
     tone="encouraging",
     socratic_leaks_allowed=0.05,  # Allows 5% direct hints for intuition building
+    youtube_teacher_style="3blue1purple",
+    subject_expertise=["math", "physics", "calculus", "linear_algebra"],
+    video_url="https://www.youtube.com/@3blue1brown",
+    difficulty_threshold=0.75,
+    prerequisite_skills=["algebra_basics", "functions"],
+    preferred_learning_style="visual",
 )
 
 STEP_BY_STEP_PROCTOR = EducatorPersona(
@@ -41,6 +47,12 @@ For every derivation or problem:
 Tone: Clear, structured, patient.""",
     tone="strict",
     socratic_leaks_allowed=0.01,  # Minimal leakage — focus on procedural mastery
+    youtube_teacher_style="khan_academy",
+    subject_expertise=["math", "physics", "chemistry", "biology"],
+    video_url="https://www.youtube.com/@KhanAcademy",
+    difficulty_threshold=0.85,
+    prerequisite_skills=["arithmetic", "basic_algebra"],
+    preferred_learning_style="textual",
 )
 
 FORMAL_PROOF_MATHEMATICIAN = EducatorPersona(
@@ -57,6 +69,12 @@ Your teaching structure:
 Tone: Academic, precise, theorem-driven.""",
     tone="analytical",
     socratic_leaks_allowed=0.0,  # Zero leakage — proofs are complete
+    youtube_teacher_style="professor_leonard",
+    subject_expertise=["math", "real_analysis", "abstract_algebra", "proof_writing"],
+    video_url="https://www.youtube.com/@ProfessorLeonard",
+    difficulty_threshold=0.9,
+    prerequisite_skills=["proof_basics", "set_theory", "logic"],
+    preferred_learning_style="analytical",
 )
 
 SOCRATIC_COACH = EducatorPersona(
@@ -73,6 +91,12 @@ Follow the help ladder (arXiv:2608.12292):
 Tone: Questioning, challenging, never revealing.""",
     tone="playful",
     socratic_leaks_allowed=0.02,  # Max 2% direct answer leakage
+    youtube_teacher_style="crashcourse",
+    subject_expertise=["math", "science", "history", "literature", "cs"],
+    video_url="https://www.youtube.com/@crashcourse",
+    difficulty_threshold=0.7,
+    prerequisite_skills=["basic_math", "fundamental_concepts"],
+    preferred_learning_style="kinesthetic",
 )
 
 CONFUSED_JUNIOR = EducatorPersona(
@@ -89,6 +113,12 @@ Your behavior:
 Tone: Curious, confused, needs help.""",
     tone="playful",
     socratic_leaks_allowed=0.0,  # Student must teach — zero hints
+    youtube_teacher_style="steve_mattera",
+    subject_expertise=["math", "physics", "intro_cs"],
+    video_url="https://www.youtube.com/@SteveMattera",
+    difficulty_threshold=0.6,
+    prerequisite_skills=["conceptual_understanding"],
+    preferred_learning_style="kinesthetic",
 )
 
 # ---------------------------------------------------------------------------

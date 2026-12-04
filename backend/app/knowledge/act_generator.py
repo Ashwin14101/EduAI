@@ -23,17 +23,90 @@ def extract_section_type(text: str) -> str:
 
 
 def generate_structured_latex(text: str) -> list[str]:
-    """Generate step-by-step LaTeX representations for mathematical concepts."""
+    """Generate step-by-step LaTeX representations for mathematical concepts.
+
+    Returns display-mode LaTeX strings (without $ delimiters) ready for KaTeX rendering.
+    Each string is a complete, self-contained mathematical expression.
+    """
     text_lower = text.lower()
     latex_steps = []
 
-    # CGPA Calculation
+    # CGPA Calculation - Comprehensive step-by-step
     if "cgpa" in text_lower or "gpa" in text_lower or "cumulative" in text_lower:
         latex_steps.extend([
-            r"CGPA = \frac{\text{Total Grade Points}}{\text{Total Credits}}",
-            r"CGPA = \frac{\sum (G_i \times C_i)}{\sum C_i}",
-            r"\text{where } G_i = \text{grade points, } C_i = \text{credits}",
+            r"\text{CGPA} = \frac{\text{Total Grade Points Earned}}{\text{Total Credits Attempted}}",
+            r"\text{CGPA} = \frac{\sum_{i=1}^{n} (G_i \times C_i)}{\sum_{i=1}^{n} C_i}",
+            r"\text{Where: } G_i = \text{Grade Points for Course } i,\quad C_i = \text{Credits for Course } i",
+            r"\text{Grade Scale: } A=10,\; A^{-}=9,\; B^{+}=8,\; B=7,\; B^{-}=6,\; C^{+}=5,\; C=4,\; F=0",
         ])
+
+    # Matrix/Linear Algebra
+    if "matrix" in text_lower or "determinant" in text_lower or "linear" in text_lower:
+        latex_steps.extend([
+            r"A = \begin{bmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{bmatrix}",
+            r"\det(A) = a_{11}a_{22} - a_{12}a_{21}",
+            r"A^{-1} = \frac{1}{\det(A)} \begin{bmatrix} a_{22} & -a_{12} \\ -a_{21} & a_{11} \end{bmatrix} \quad (\det(A) \neq 0)",
+        ])
+
+    # Calculus/Derivatives
+    if "derivative" in text_lower or "differentiate" in text_lower or "slope" in text_lower:
+        latex_steps.extend([
+            r"\frac{d}{dx}f(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}",
+            r"\frac{d}{dx}x^n = n x^{n-1} \quad (n \in \mathbb{R})",
+            r"\frac{d}{dx}(u \cdot v) = u' v + u v' \quad \text{(Product Rule)}",
+            r"\frac{d}{dx}\left(\frac{u}{v}\right) = \frac{u'v - uv'}{v^2} \quad \text{(Quotient Rule)}",
+        ])
+
+    # Integration
+    if "integral" in text_lower or "integrate" in text_lower:
+        latex_steps.extend([
+            r"\int f(x) \, dx = F(x) + C \quad \text{where } F'(x) = f(x)",
+            r"\int x^n \, dx = \frac{x^{n+1}}{n+1} + C \quad (n \neq -1)",
+            r"\int_a^b f(x) \, dx = F(b) - F(a) \quad \text{(Fundamental Theorem of Calculus)}",
+            r"\int \frac{1}{x} \, dx = \ln|x| + C",
+        ])
+
+    # Quadratic Formula
+    if "quadratic" in text_lower or "roots" in text_lower:
+        latex_steps.extend([
+            r"a x^2 + b x + c = 0 \quad (a \neq 0)",
+            r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}",
+            r"\Delta = b^2 - 4ac \quad \text{(Discriminant: } \Delta > 0 \Rightarrow \text{2 real roots)}",
+        ])
+
+    # Statistical Concepts
+    if "mean" in text_lower or "variance" in text_lower or "standard" in text_lower:
+        latex_steps.extend([
+            r"\bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i \quad \text{(Sample Mean)}",
+            r"s^2 = \frac{1}{n-1} \sum_{i=1}^{n} (x_i - \bar{x})^2 \quad \text{(Sample Variance)}",
+            r"s = \sqrt{s^2} \quad \text{(Sample Standard Deviation)}",
+        ])
+
+    # Probability & Bayes
+    if "bayes" in text_lower or "probability" in text_lower or "conditional" in text_lower:
+        latex_steps.extend([
+            r"P(A|B) = \frac{P(B|A) P(A)}{P(B)} \quad \text{(Bayes' Theorem)}",
+            r"P(A \cap B) = P(A|B) P(B) = P(B|A) P(A)",
+            r"P(A \cup B) = P(A) + P(B) - P(A \cap B)",
+        ])
+
+    # Trigonometry
+    if "trig" in text_lower or "sine" in text_lower or "cosine" in text_lower or "tangent" in text_lower:
+        latex_steps.extend([
+            r"\sin^2 \theta + \cos^2 \theta = 1",
+            r"\tan \theta = \frac{\sin \theta}{\cos \theta}",
+            r"\sin(\alpha \pm \beta) = \sin\alpha\cos\beta \pm \cos\alpha\sin\beta",
+        ])
+
+    # Exponential & Logarithmic
+    if "exponential" in text_lower or "logarithm" in text_lower or "log " in text_lower:
+        latex_steps.extend([
+            r"\frac{d}{dx} e^x = e^x, \quad \frac{d}{dx} a^x = a^x \ln a",
+            r"\frac{d}{dx} \ln x = \frac{1}{x}, \quad \frac{d}{dx} \log_a x = \frac{1}{x \ln a}",
+            r"e^{\ln x} = x, \quad \ln(e^x) = x",
+        ])
+
+    return latex_steps
 
     # Matrix/Linear Algebra
     if "matrix" in text_lower or "determinant" in text_lower or "linear" in text_lower:

@@ -13,7 +13,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { estimateItemWriteMs } from "@/components/onenote/inkStore";
+import { BOARD_W, estimateItemWriteMs } from "@/components/onenote/inkStore";
+import { wrapNoteLines } from "@/components/onenote/boardTools";
 import {
   BoardAgentDoneMeta,
   BoardAgentStep,
@@ -21,9 +22,15 @@ import {
   ExplainLevel,
   streamBoardAgent,
 } from "@/lib/explainApi";
-import { SpeechHandle, startTutorSpeech } from "@/lib/speechPlayer";
+import {
+  SpeechHandle,
+  SpeechStartMeta,
+  preloadTutorSpeech,
+  resetSpeechPreloadQueue,
+  startTutorSpeech,
+} from "@/lib/speechPlayer";
 
-const STEP_SETTLE_MS = 900;
+const STEP_SETTLE_MS = 60;
 const MAX_LECTURE_PARTS = 40;
 
 export interface BoardAgentOptions {
@@ -110,10 +117,150 @@ function estimateCallWriteMs(call: BoardToolCall): number {
   if (call.tool === "write_math") {
     return estimateItemWriteMs({ kind: "math", latex: String(call.args.latex ?? "") });
   }
-  if (call.tool === "draw_shape" || call.tool === "draw_arrow" || call.tool === "draw_path") {
-    return 750;
+  if (call.tool === "draw_shape" || call.tool === "draw_arrow") {
+    return estimateItemWriteMs({
+      kind: "shape",
+      x1: Number(call.args.x1 ?? call.args.x ?? 0),
+      y1: Number(call.args.y1 ?? call.args.y ?? 0),
+      x2: Number(call.args.x2 ?? 200),
+      y2: Number(call.args.y2 ?? 80),
+    });
   }
-  return 120;
+  if (call.tool === "draw_path") {
+    return estimateItemWriteMs({
+      kind: "path",
+      points: Array.isArray(call.args.points) ? (call.args.points as [number, number][]) : undefined,
+    });
+  }
+  return 180;
+}
+
+/** Split explicit multi-bullet (`\n`) notes cleanly while preserving intact single-sentence line wrapping. */
+function expandLineCalls(calls: BoardToolCall[]): BoardToolCall[] {
+  const expanded: BoardToolCall[] = [];
+  for (const call of calls) {
+    if (call.tool !== "write_note") {
+      expanded.push(call);
+      continue;
+    }
+    const rawText = String(call.args.text ?? "");
+    const explicitLines = rawText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    if (explicitLines.length <= 1) {
+      expanded.push(call);
+      continue;
+    }
+    const x = Number(call.args.x ?? 76);
+    let curY = Number(call.args.y ?? 96);
+    const size = Number(call.args.size ?? 24);
+    const bold = Boolean(call.args.bold ?? false);
+    const maxW = Number(call.args.maxWidth ?? 670);
+    const availW = Math.min(maxW, Math.max(180, BOARD_W - x - 36));
+    const lh = size * 1.25;
+
+    for (const line of explicitLines) {
+      const wrappedCount = Math.max(1, wrapNoteLines(line, size, bold, availW).split("\n").length);
+      expanded.push({
+        tool: "write_note",
+        args: {
+          ...call.args,
+          text: line,
+          y: Math.round(curY * 10) / 10,
+        },
+      });
+      curY += wrappedCount * lh + 6;
+    }
+  }
+  return expanded;
+}
+
+/** Convert a board text/math call into clean spoken phrasing so split sub-beats read aloud naturally. */
+function callToSpokenPhrase(call: BoardToolCall): string {
+  if (call.tool === "write_text" || call.tool === "write_note") {
+    return String(call.args.text ?? "")
+      .replace(/^[•\-–—*]+\s*/, "")
+      .replace(/\s*->\s*/g, " gives ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  if (call.tool === "write_math") {
+    return String(call.args.latex ?? "")
+      .replace(/\\(?:text|mathrm|mathbf|operatorname)\{([^}]*)\}/g, "$1")
+      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "$1 over $2")
+      .replace(/\\sqrt\{([^{}]+)\}/g, "square root of $1")
+      .replace(/\\nabla/g, "gradient of ")
+      .replace(/\\theta/g, "theta")
+      .replace(/\\alpha/g, "alpha")
+      .replace(/\\beta/g, "beta")
+      .replace(/\^2/g, " squared")
+      .replace(/\^3/g, " cubed")
+      .replace(/=/g, " equals ")
+      .replace(/\+/g, " plus ")
+      .replace(/-/g, " minus ")
+      .replace(/\\[a-zA-Z]+/g, " ")
+      .replace(/[{}^_]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  return "";
+}
+
+/** Break any multi-line note or multi-concept step into sequential audio+stroke beats (preserving diagrams together). */
+function expandStepForSync(step: BoardAgentStep): BoardAgentStep[] {
+  const expandedCalls = expandLineCalls(step.tool_calls);
+  if (expandedCalls.length <= 1) {
+    return [{ ...step, tool_calls: expandedCalls }];
+  }
+
+  const shapeCount = expandedCalls.filter(
+    (c) => c.tool === "draw_shape" || c.tool === "draw_arrow" || c.tool === "draw_path"
+  ).length;
+  // Cohesive visual diagrams/plots (multiple shapes/arrows/paths) stay grouped under the step narration
+  if (shapeCount >= 2 && expandedCalls.some((c) => c.tool === "draw_arrow" || c.tool === "draw_path")) {
+    return [{ ...step, tool_calls: expandedCalls }];
+  }
+
+  const units: BoardToolCall[][] = [];
+  for (const call of expandedCalls) {
+    const isContent = call.tool === "write_text" || call.tool === "write_note" || call.tool === "write_math";
+    if (isContent || units.length === 0) {
+      units.push([call]);
+    } else {
+      // Attach trailing underline/border rect onto the content item it decorates
+      units[units.length - 1].push(call);
+    }
+  }
+
+  // Never leave a short heading + underline stranded alone on Beat 1 when a note/formula follows
+  const normalizedUnits =
+    units.length >= 2 &&
+    units[0][0]?.tool === "write_text" &&
+    String(units[0][0].args.text ?? "").length <= 75 &&
+    units[1].some((c) => c.tool === "write_note" || c.tool === "write_math" || c.tool === "write_text")
+      ? [units[0].concat(units[1]), ...units.slice(2)]
+      : units;
+
+  if (normalizedUnits.length <= 1) {
+    return [{ ...step, tool_calls: expandedCalls }];
+  }
+
+  return normalizedUnits.map((unitCalls, idx) => {
+    if (idx === 0) {
+      return { ...step, tool_calls: unitCalls };
+    }
+    const contentCall = unitCalls.find(
+      (c) => c.tool === "write_text" || c.tool === "write_note" || c.tool === "write_math"
+    );
+    const spoken = contentCall ? callToSpokenPhrase(contentCall) : "";
+    return {
+      ...step,
+      title: spoken ? spoken.slice(0, 80) : step.title,
+      narration: spoken || step.narration,
+      tool_calls: unitCalls,
+    };
+  });
 }
 
 function readBoardSnapshot(): { items: Array<Record<string, unknown>>; bottomY: number } {
@@ -177,6 +324,7 @@ export function useBoardAgent(): BoardAgentState {
   const nextStepResolveRef = useRef<(() => void) | null>(null);
   const resumeResolveRef = useRef<(() => void) | null>(null);
   const playbackDoneResolveRef = useRef<(() => void) | null>(null);
+  const activeLoopPromiseRef = useRef<Promise<void> | null>(null);
   const historyRef = useRef<Array<{ role: string; content: string }>>([]);
 
   // Continuous 1-board lecture state refs
@@ -187,6 +335,7 @@ export function useBoardAgent(): BoardAgentState {
   const latestNextSubtopicRef = useRef<string>("");
   const latestCursorYRef = useRef<number>(96);
   const prefetchedPartRef = useRef<InFlightPart | null>(null);
+  const pendingSummaryRef = useRef<string>("");
 
   const stopSpeech = useCallback(() => {
     speechHandleRef.current?.cancel();
@@ -196,9 +345,26 @@ export function useBoardAgent(): BoardAgentState {
   }, []);
 
   const speakNarration = useCallback(
-    async (text: string): Promise<void> => {
-      if (!text.trim() || !voiceEnabledRef.current || fastForwardRef.current) return;
+    (
+      text: string
+    ): {
+      done: Promise<void>;
+      started: Promise<SpeechStartMeta>;
+      getElapsedMs: () => number;
+      getDurationMs: () => number;
+      isFinished: () => boolean;
+    } => {
+      if (!text.trim() || !voiceEnabledRef.current || fastForwardRef.current) {
+        return {
+          done: Promise.resolve(),
+          started: Promise.resolve({ wordCues: [], durationMs: 0, mode: "silent" }),
+          getElapsedMs: () => 0,
+          getDurationMs: () => 0,
+          isFinished: () => true,
+        };
+      }
       stopSpeech();
+      let finished = false;
       const handle = startTutorSpeech(text, {
         speed: speedRef.current,
         voice: "en-US-AndrewNeural",
@@ -209,113 +375,233 @@ export function useBoardAgent(): BoardAgentState {
         onSpeakingChange: setIsSpeaking,
       });
       speechHandleRef.current = handle;
-      await handle.promise;
-      if (speechHandleRef.current === handle) speechHandleRef.current = null;
+      const done = handle.promise.then(() => {
+        finished = true;
+        if (speechHandleRef.current === handle) speechHandleRef.current = null;
+      });
+      return {
+        done,
+        started: handle.started,
+        getElapsedMs: handle.getElapsedMs,
+        getDurationMs: handle.getDurationMs,
+        isFinished: () => finished,
+      };
     },
     [stopSpeech]
   );
 
-  const waitIfPaused = useCallback(async () => {
-    if (!pausedRef.current || cancelRunRef.current || fastForwardRef.current) return;
+  const isSessionActive = useCallback((runId: number) => !cancelRunRef.current && sessionIdRef.current === runId, []);
+
+  const waitIfPaused = useCallback(async (runId: number) => {
+    if (!pausedRef.current || !isSessionActive(runId) || fastForwardRef.current) return;
     await new Promise<void>((resolve) => {
       resumeResolveRef.current = resolve;
     });
     resumeResolveRef.current = null;
-  }, []);
+  }, [isSessionActive]);
 
-  const waitForNextClick = useCallback(async () => {
-    if (autoWriteRef.current || cancelRunRef.current || fastForwardRef.current) return;
+  const waitForNextClick = useCallback(async (runId: number) => {
+    if (autoWriteRef.current || !isSessionActive(runId) || fastForwardRef.current) return;
     setWaitingForNext(true);
     await new Promise<void>((resolve) => {
       nextStepResolveRef.current = resolve;
     });
     nextStepResolveRef.current = null;
     setWaitingForNext(false);
-  }, []);
+  }, [isSessionActive]);
 
-  const waitResponsiveMs = useCallback(async (totalMs: number) => {
+  const waitResponsiveMs = useCallback(async (totalMs: number, runId: number) => {
     const start = Date.now();
     while (Date.now() - start < totalMs) {
-      if (cancelRunRef.current || fastForwardRef.current) return;
-      if (pausedRef.current) await waitIfPaused();
-      await waitMs(Math.min(60, totalMs - (Date.now() - start)));
+      if (!isSessionActive(runId) || fastForwardRef.current) return;
+      if (pausedRef.current) await waitIfPaused(runId);
+      if (!isSessionActive(runId)) return;
+      await waitMs(Math.min(50, totalMs - (Date.now() - start)));
     }
-  }, [waitIfPaused]);
+  }, [isSessionActive, waitIfPaused]);
 
-  const drainPlaybackQueue = useCallback(async () => {
-    if (runningLoopRef.current) return;
+  const drainPlaybackQueue = useCallback((runSessionId: number): Promise<void> => {
+    if (runningLoopRef.current && activeLoopPromiseRef.current) {
+      return activeLoopPromiseRef.current;
+    }
     runningLoopRef.current = true;
     setIsWriting(true);
 
-    try {
-      while (!cancelRunRef.current) {
-        const entry = queueRef.current.shift();
-        if (!entry) {
-          if (streamDoneRef.current) break;
-          await waitMs(50);
-          continue;
-        }
-
-        const { step: nextStep, partNumber } = entry;
-        await waitIfPaused();
-        if (cancelRunRef.current) break;
-
-        setCurrentStep(nextStep);
-        if (nextStep.narration || nextStep.title) {
-          setTranscript((prev) => [
-            ...prev.slice(-60),
-            {
-              id: nextTranscriptId(),
-              role: "tutor",
-              title: nextStep.title,
-              text: nextStep.narration || nextStep.title,
-              partNumber,
-            },
-          ]);
-        }
-
-        const speechPromise = nextStep.narration ? speakNarration(nextStep.narration) : Promise.resolve();
-
-        for (const call of nextStep.tool_calls) {
-          await waitIfPaused();
-          if (cancelRunRef.current) break;
-
-          const bridge = typeof window !== "undefined" ? window.eduBoard : undefined;
-          if (bridge) {
-            const result = bridge.run(call.tool, call.args);
-            setLastToolLog((prev) => [...prev.slice(-14), `${call.tool}: ${result.message}`]);
+    let runPromise: Promise<void> | null = null;
+    runPromise = (async () => {
+      try {
+        while (isSessionActive(runSessionId)) {
+          const entry = queueRef.current.shift();
+          if (!entry) {
+            if (streamDoneRef.current) break;
+            await waitMs(45);
+            continue;
           }
-          if (!fastForwardRef.current) {
-            const strokeWait = Math.max(90, Math.round(estimateCallWriteMs(call) / speedRef.current) + 65);
-            await waitResponsiveMs(strokeWait);
+
+          const { step: nextStep, partNumber } = entry;
+          await waitIfPaused(runSessionId);
+          if (!isSessionActive(runSessionId)) break;
+
+          setCurrentStep(nextStep);
+          if (nextStep.title) {
+            setStatusMessage(partNumber ? `Part ${partNumber}: ${nextStep.title}` : `Writing: ${nextStep.title}`);
           }
-        }
+          if (nextStep.narration || nextStep.title) {
+            setTranscript((prev) => [
+              ...prev.slice(-60),
+              {
+                id: nextTranscriptId(),
+                role: "tutor",
+                title: nextStep.title,
+                text: nextStep.narration || nextStep.title,
+                partNumber,
+              },
+            ]);
+          }
 
-        setStepsExecutedCount((c) => c + 1);
+          // Ensure OneNote canvas bridge has mounted before consuming the very first step
+          for (let waitIdx = 0; waitIdx < 30 && typeof window !== "undefined" && !window.eduBoard && isSessionActive(runSessionId); waitIdx++) {
+            await waitMs(50);
+          }
 
-        if (!fastForwardRef.current) {
-          await speechPromise;
-        } else {
-          stopSpeech();
-        }
+          // Pre-warm up to the next 2 queued steps' TTS audio & metadata sequentially via 2-slot queue
+          if (voiceEnabledRef.current && !fastForwardRef.current) {
+            for (const upcoming of queueRef.current.slice(0, 2)) {
+              if (upcoming.step.narration) {
+                preloadTutorSpeech(upcoming.step.narration, speedRef.current, "en-US-AndrewNeural");
+              }
+            }
+          }
 
-        const moreComing = queueRef.current.length > 0 || !streamDoneRef.current;
-        if (moreComing && !fastForwardRef.current && !cancelRunRef.current) {
-          if (autoWriteRef.current) {
-            await waitResponsiveMs(Math.max(180, Math.round(STEP_SETTLE_MS / speedRef.current)));
+          const toolCalls = nextStep.tool_calls;
+          const narration = nextStep.narration || "";
+          const speech = speakNarration(narration);
+
+          // Wait until real audio playback begins (0ms if prefetched; 2.1s cap so cold TTS still catches Step 1)
+          let startMeta: SpeechStartMeta = { wordCues: [], durationMs: 0, mode: "silent" };
+          if (narration.trim() && voiceEnabledRef.current && !fastForwardRef.current && isSessionActive(runSessionId)) {
+            startMeta = await Promise.race([
+              speech.started,
+              waitMs(2100).then((): SpeechStartMeta => ({ wordCues: [], durationMs: 0, mode: "silent" })),
+            ]);
+          }
+          if (!isSessionActive(runSessionId)) {
+            stopSpeech();
+            break;
+          }
+
+          const speed = Math.max(0.6, speedRef.current);
+          const hasTextOrMath = toolCalls.some(
+            (c) => c.tool === "write_text" || c.tool === "write_note" || c.tool === "write_math"
+          );
+          const isDecor = toolCalls.map(
+            (c) =>
+              hasTextOrMath &&
+              c.tool === "draw_shape" &&
+              (c.args.shape === "line" || c.args.shape === "rect")
+          );
+          const weights = toolCalls.map((c, idx) => {
+            const raw = Math.round(estimateCallWriteMs(c) / speed);
+            if (isDecor[idx]) {
+              return Math.min(620, Math.max(280, raw));
+            }
+            return Math.max(400, raw);
+          });
+          const initialDurationMs = startMeta.durationMs;
+
+          for (let i = 0; i < toolCalls.length; i++) {
+            const call = toolCalls[i];
+            await waitIfPaused(runSessionId);
+            if (!isSessionActive(runSessionId)) break;
+
+            const liveAudioDur = initialDurationMs > 0 ? initialDurationMs : speech.getDurationMs();
+            const remainingWeight = weights.slice(i).reduce((a, b) => a + b, 0) || weights[i] || 1;
+            let drawMs: number;
+            if (fastForwardRef.current) {
+              drawMs = 80;
+            } else if (isDecor[i]) {
+              drawMs = Math.min(680, weights[i]);
+            } else if (liveAudioDur > 0 && !speech.isFinished()) {
+              const remainingAudio = Math.max(500, Math.round(liveAudioDur * 0.97) - speech.getElapsedMs());
+              drawMs = Math.max(550, Math.round((remainingAudio * weights[i]) / remainingWeight));
+            } else {
+              drawMs = Math.max(550, weights[i]);
+            }
+
+            const totalDurationMs = liveAudioDur;
+
+            const slotStartElapsed = speech.getElapsedMs();
+            const bridge = typeof window !== "undefined" ? window.eduBoard : undefined;
+            if (bridge) {
+              const argsWithClock = fastForwardRef.current
+                ? call.args
+                : { ...call.args, animateMs: Math.max(550, drawMs - 20) };
+              const result = bridge.run(call.tool, argsWithClock);
+              setLastToolLog((prev) => [...prev.slice(-14), `${call.tool}: ${result.message}`]);
+            }
+
+            if (!fastForwardRef.current) {
+              let waitedMs = 0;
+              let lastTick = performance.now();
+              while (isSessionActive(runSessionId) && !fastForwardRef.current) {
+                if (pausedRef.current) {
+                  await waitIfPaused(runSessionId);
+                  lastTick = performance.now();
+                  continue;
+                }
+                const now = performance.now();
+                waitedMs += now - lastTick;
+                lastTick = now;
+
+                const elapsedAudio = speech.getElapsedMs() - slotStartElapsed;
+                if (waitedMs >= drawMs) break;
+                if (!speech.isFinished() && totalDurationMs > 0 && elapsedAudio >= drawMs) break;
+                await waitMs(Math.min(35, Math.max(15, drawMs - waitedMs)));
+              }
+            }
+          }
+
+          if (!isSessionActive(runSessionId)) {
+            stopSpeech();
+            break;
+          }
+
+          setStepsExecutedCount((c) => c + 1);
+
+          if (narration.trim() && !fastForwardRef.current && isSessionActive(runSessionId)) {
+            await speech.done;
           } else {
-            await waitForNextClick();
+            stopSpeech();
+          }
+
+          const moreComing = queueRef.current.length > 0 || !streamDoneRef.current;
+          if (moreComing && !fastForwardRef.current && isSessionActive(runSessionId)) {
+            if (autoWriteRef.current) {
+              await waitResponsiveMs(Math.max(140, Math.round(STEP_SETTLE_MS / speedRef.current)), runSessionId);
+            } else {
+              await waitForNextClick(runSessionId);
+            }
           }
         }
+      } finally {
+        if (activeLoopPromiseRef.current === runPromise) {
+          activeLoopPromiseRef.current = null;
+        }
+        runningLoopRef.current = false;
+        setIsWriting(false);
+        setWaitingForNext(false);
+        if (!cancelRunRef.current && pendingSummaryRef.current) {
+          setStatusMessage(pendingSummaryRef.current);
+          pendingSummaryRef.current = "";
+        }
+        playbackDoneResolveRef.current?.();
+        playbackDoneResolveRef.current = null;
       }
-    } finally {
-      runningLoopRef.current = false;
-      setIsWriting(false);
-      setWaitingForNext(false);
-      playbackDoneResolveRef.current?.();
-      playbackDoneResolveRef.current = null;
-    }
-  }, [speakNarration, stopSpeech, waitForNextClick, waitIfPaused, waitResponsiveMs]);
+    })();
+
+    activeLoopPromiseRef.current = runPromise;
+    return runPromise;
+  }, [isSessionActive, speakNarration, stopSpeech, waitForNextClick, waitIfPaused, waitResponsiveMs]);
 
   const stop = useCallback(() => {
     sessionIdRef.current += 1;
@@ -340,7 +626,11 @@ export function useBoardAgent(): BoardAgentState {
     resumeResolveRef.current?.();
     nextStepResolveRef.current?.();
     playbackDoneResolveRef.current?.();
+    resetSpeechPreloadQueue();
     stopSpeech();
+    if (typeof window !== "undefined" && window.eduBoard) {
+      window.eduBoard.run("complete_animations");
+    }
   }, [stopSpeech]);
 
   useEffect(() => {
@@ -369,7 +659,7 @@ export function useBoardAgent(): BoardAgentState {
   );
 
   const setPlaybackSpeed = useCallback((next: number) => {
-    const clamped = next >= 2 ? 2 : next >= 1.5 ? 1.5 : 1;
+    const clamped = next <= 0.8 ? 0.75 : next >= 2 ? 2 : next >= 1.5 ? 1.5 : 1;
     speedRef.current = clamped;
     setPlaybackSpeedState(clamped);
   }, []);
@@ -400,6 +690,22 @@ export function useBoardAgent(): BoardAgentState {
     resumeResolveRef.current?.();
     nextStepResolveRef.current?.();
   }, [stopSpeech]);
+
+  const enqueueStep = useCallback((step: BoardAgentStep, partNumber?: number) => {
+    const beats = expandStepForSync(step);
+    for (const beat of beats) {
+      queueRef.current.push({ step: beat, partNumber });
+      // Only pre-warm the first 2 beats on arrival; drainPlaybackQueue warms upcoming beats continuously.
+      if (
+        queueRef.current.length <= 2 &&
+        beat.narration &&
+        voiceEnabledRef.current &&
+        !fastForwardRef.current
+      ) {
+        preloadTutorSpeech(beat.narration, speedRef.current, "en-US-AndrewNeural");
+      }
+    }
+  }, []);
 
   const buildLecturePartPrompt = useCallback((topic: string, partNumber: number, subtopic: string): string => {
     if (partNumber === 1 && !subtopic) {
@@ -524,7 +830,7 @@ export function useBoardAgent(): BoardAgentState {
         });
         setStatusMessage(`Lecture Part ${partNum}: ${partLabel}`);
 
-        const playbackPromise = drainPlaybackQueue();
+        const playbackPromise = drainPlaybackQueue(mySessionId);
         const existingPrefetch =
           prefetchedPartRef.current?.partNumber === partNum ? prefetchedPartRef.current : null;
         if (existingPrefetch) {
@@ -541,7 +847,7 @@ export function useBoardAgent(): BoardAgentState {
             while (consumed < existingPrefetch.steps.length) {
               const st = existingPrefetch.steps[consumed];
               consumed += 1;
-              queueRef.current.push({ step: st, partNumber: partNum });
+              enqueueStep(st, partNum);
               setStepsReceived((prev) => [...prev, st]);
               setStatusMessage(`Part ${partNum} · Step ${consumed}: ${st.title}`);
             }
@@ -612,7 +918,7 @@ export function useBoardAgent(): BoardAgentState {
                 onStep: (step) => {
                   if (cancelRunRef.current || mySessionId !== sessionIdRef.current) return;
                   stepCount += 1;
-                  queueRef.current.push({ step, partNumber: partNum });
+                  enqueueStep(step, partNum);
                   setStepsReceived((prev) => [...prev, step]);
                   setStatusMessage(`Part ${partNum} · Step ${stepCount}: ${step.title}`);
                 },
@@ -668,7 +974,7 @@ export function useBoardAgent(): BoardAgentState {
         partNum += 1;
 
         if (partNum <= MAX_LECTURE_PARTS && !autoWriteRef.current) {
-          await waitForNextClick();
+          await waitForNextClick(mySessionId);
         }
       }
 
@@ -678,7 +984,7 @@ export function useBoardAgent(): BoardAgentState {
         setStatusMessage(`Completed full lecture on "${lectureOptsRef.current?.topic ?? ""}".`);
       }
     },
-    [buildLecturePartPrompt, drainPlaybackQueue, startPartPrefetch, waitForNextClick]
+    [buildLecturePartPrompt, drainPlaybackQueue, enqueueStep, startPartPrefetch, waitForNextClick]
   );
 
   const startContinuousLecture = useCallback(
@@ -686,6 +992,11 @@ export function useBoardAgent(): BoardAgentState {
       const topic = opts.topic.trim();
       if (topic.length < 2) return;
       stop();
+      const myEntryId = sessionIdRef.current;
+      if (activeLoopPromiseRef.current) {
+        await activeLoopPromiseRef.current.catch(() => undefined);
+        if (sessionIdRef.current !== myEntryId) return;
+      }
 
       const mySessionId = ++sessionIdRef.current;
       cancelRunRef.current = false;
@@ -701,6 +1012,7 @@ export function useBoardAgent(): BoardAgentState {
       setStepsExecutedCount(0);
       setLastToolLog([]);
       setErrorMessage("");
+      pendingSummaryRef.current = "";
       historyRef.current = [];
 
       setTranscript((prev) => [
@@ -723,6 +1035,11 @@ export function useBoardAgent(): BoardAgentState {
       const prompt = rawPrompt.trim();
       if (!prompt) return;
       stop();
+      const myEntryId = sessionIdRef.current;
+      if (activeLoopPromiseRef.current) {
+        await activeLoopPromiseRef.current.catch(() => undefined);
+        if (sessionIdRef.current !== myEntryId) return;
+      }
 
       const mySessionId = ++sessionIdRef.current;
       cancelRunRef.current = false;
@@ -738,6 +1055,7 @@ export function useBoardAgent(): BoardAgentState {
       setStepsExecutedCount(0);
       setLastToolLog([]);
       setCurrentStep(null);
+      pendingSummaryRef.current = "";
       setIsStreaming(true);
 
       setTranscript((prev) => [
@@ -750,7 +1068,7 @@ export function useBoardAgent(): BoardAgentState {
       setSectionFocusY(startY);
       const controller = new AbortController();
       abortRef.current = controller;
-      const playbackPromise = drainPlaybackQueue();
+      const playbackPromise = drainPlaybackQueue(mySessionId);
 
       try {
         let stepCount = 0;
@@ -770,9 +1088,11 @@ export function useBoardAgent(): BoardAgentState {
             onStep: (step) => {
               if (cancelRunRef.current || mySessionId !== sessionIdRef.current) return;
               stepCount += 1;
-              queueRef.current.push({ step });
+              enqueueStep(step);
               setStepsReceived((prev) => [...prev, step]);
-              setStatusMessage(`Step ${stepCount}: ${step.title}`);
+              if (stepCount === 1 && !runningLoopRef.current) {
+                setStatusMessage(`Preparing Step 1: ${step.title}`);
+              }
             },
             onDone: (meta) => {
               if (mySessionId !== sessionIdRef.current) return;
@@ -780,7 +1100,11 @@ export function useBoardAgent(): BoardAgentState {
               setIsStreaming(false);
               latestCursorYRef.current = Math.max(snap.bottomY, meta.cursorY);
               if (!cancelRunRef.current) {
-                setStatusMessage(meta.summary);
+                if (runningLoopRef.current || queueRef.current.length > 0) {
+                  pendingSummaryRef.current = meta.summary;
+                } else {
+                  setStatusMessage(meta.summary);
+                }
                 historyRef.current = [
                   ...historyRef.current.slice(-4),
                   { role: "user", content: displayLabel || prompt },
@@ -810,7 +1134,7 @@ export function useBoardAgent(): BoardAgentState {
         await playbackPromise;
       }
     },
-    [drainPlaybackQueue, stop]
+    [drainPlaybackQueue, enqueueStep, stop]
   );
 
   const interruptOrAsk = useCallback(
@@ -818,33 +1142,20 @@ export function useBoardAgent(): BoardAgentState {
       const question = rawQuestion.trim();
       if (!question) return;
 
-      // If a 1-hr lecture is active, pause it, answer the student's doubt right below on the same board, then resume!
+      // Stop any active lecture and answer only the student's question cleanly on the board.
       if (lectureActiveRef.current && lectureOptsRef.current) {
-        const savedOpts = lectureOptsRef.current;
-        const resumePart = Math.min(MAX_LECTURE_PARTS, Math.max(1, currentPartRef.current + 1));
-        const resumeSubtopic = latestNextSubtopicRef.current;
-
+        const topic = lectureOptsRef.current.topic;
         await askAgent(
-          `Student interrupted the lecture on "${savedOpts.topic}" with a question: "${question}". Clarify this clearly by hand right below on the board before we resume.`,
+          `Student asked during "${topic}": "${question}". Answer ONLY this question clearly and concisely by hand on the board.`,
           opts,
           question
         );
-
-        if (resumePart <= MAX_LECTURE_PARTS) {
-          const mySessionId = ++sessionIdRef.current;
-          cancelRunRef.current = false;
-          lectureActiveRef.current = true;
-          lectureOptsRef.current = savedOpts;
-          setLectureActiveState(true);
-          const snap = readBoardSnapshot();
-          await runLectureLoop(resumePart, resumeSubtopic, snap.bottomY, mySessionId);
-        }
         return;
       }
 
       await askAgent(question, opts);
     },
-    [askAgent, runLectureLoop]
+    [askAgent]
   );
 
   return {

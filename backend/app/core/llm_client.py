@@ -4,6 +4,7 @@ Adds: 1.2s hedged racing, canonical Beat dedup, session_trace.jsonl recorder.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -250,6 +251,31 @@ def sanitize_chalk_svg(raw: str) -> str:
     return svg.strip()
 
 
+def _select_chat_candidates(model: str | None = None) -> tuple[list[str], list[str]]:
+    """Return (active_candidates_ranked, all_unique_candidates) avoiding stalled models."""
+    orig_candidates = (
+        [model]
+        if model
+        else [
+            c
+            for c in dict.fromkeys(
+                [
+                    settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
+                    "antigravity/gemini-3.5-flash-lite",
+                    "antigravity/gemini-3.1-flash-lite",
+                    "omni-channel-combo",
+                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
+                ]
+            )
+            if c and c != "antigravity/gemini-3.8-flash-low"
+        ]
+    )
+    healthy = [m for m in orig_candidates if not _is_circuit_open(m)] or orig_candidates[:1]
+    # Prefer candidates with better observed EWMA latency while keeping unmeasured contenders ahead of >4s ones
+    ranked = sorted(healthy, key=lambda m: EWMA_LATENCY.get(m, 3.0))
+    return ranked, orig_candidates
+
+
 async def post_omniroute_chat(
     system_prompt: str,
     user_prompt: str,
@@ -269,23 +295,7 @@ async def post_omniroute_chat(
     Returns first valid response within deadline; caches by canonical key.
     """
     url = f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/chat/completions"
-    orig_candidates = (
-        [model]
-        if model
-        else [
-            c
-            for c in dict.fromkeys(
-                [
-                    "omni-channel-combo",
-                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
-                    settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
-                ]
-            )
-            if c and c != "antigravity/gemini-3.8-flash-low"
-        ]
-    )
-    # Filter out models with open circuit breakers; always keep primary fallback if all tripped
-    candidates = [m for m in orig_candidates if not _is_circuit_open(m)] or orig_candidates[:1]
+    candidates, orig_candidates = _select_chat_candidates(model)
 
     # Canonical cache key for Beat dedup (or exact prompt digest for ad-hoc calls)
     prompt_sig = hashlib.sha256(
@@ -435,29 +445,17 @@ async def stream_omniroute_chat(
     temperature: float = 0.55,
     max_tokens: int = 1800,
 ) -> AsyncIterator[str]:
-    """Stream text deltas from OmniRoute SSE chat completions with fast failover."""
+    """Stream text deltas from OmniRoute SSE chat completions with 1.5s hedged racing."""
     url = f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/chat/completions"
-    orig_candidates = (
-        [model]
-        if model
-        else [
-            c
-            for c in dict.fromkeys(
-                [
-                    "omni-channel-combo",
-                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
-                    settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
-                ]
-            )
-            if c and c != "antigravity/gemini-3.8-flash-low"
-        ]
-    )
-    candidates = [m for m in dict.fromkeys(orig_candidates) if not _is_circuit_open(m)] or orig_candidates[:1]
+    candidates, _ = _select_chat_candidates(model)
+    hedge_delay_s = 1.0
+    max_wait_s = 22.0
+    out_q: asyncio.Queue[tuple[str, int, Any]] = asyncio.Queue()
+    tasks: dict[int, asyncio.Task[None]] = {}
+    headers = _build_headers()
 
-    last_exc: Exception | None = None
-    first_token_deadline_s = 12.0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=4.0)) as client:
-        for candidate_model in candidates:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(28.0, connect=4.0)) as client:
+        async def _stream_candidate(idx: int, candidate_model: str) -> None:
             payload: dict[str, Any] = {
                 "model": candidate_model,
                 "messages": [
@@ -471,12 +469,9 @@ async def stream_omniroute_chat(
             yielded_any = False
             started_at = time.monotonic()
             try:
-                async with client.stream("POST", url, headers=_build_headers(), json=payload) as resp:
+                async with client.stream("POST", url, headers=headers, json=payload) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():
-                        if not yielded_any and (time.monotonic() - started_at) > first_token_deadline_s:
-                            _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
-                            break
                         if not line.startswith("data:"):
                             continue
                         body = line[5:].strip()
@@ -494,17 +489,86 @@ async def stream_omniroute_chat(
                         delta = choices[0].get("delta") or {}
                         content = delta.get("content")
                         if content:
+                            if not yielded_any:
+                                _ewma_update(candidate_model, time.monotonic() - started_at)
                             yielded_any = True
-                            yield str(content)
+                            await out_q.put(("token", idx, str(content)))
                 if yielded_any:
-                    _ewma_update(candidate_model, time.monotonic() - started_at)
-                    return
+                    await out_q.put(("done", idx, None))
+                else:
+                    _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
+                    await out_q.put(("err", idx, RuntimeError(f"{candidate_model} yielded no tokens")))
+            except asyncio.CancelledError:
+                if not yielded_any:
+                    _ewma_update(candidate_model, max(CIRCUIT_OPEN_LATENCY + 2.0, time.monotonic() - started_at + 15.0))
+                raise
             except Exception as exc:
-                last_exc = exc
-                if yielded_any:
-                    return
-                _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
-                continue
+                if not yielded_any:
+                    _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
+                await out_q.put(("err", idx, exc))
+
+        next_idx = 0
+
+        def _launch_next() -> bool:
+            nonlocal next_idx
+            if next_idx >= len(candidates):
+                return False
+            idx = next_idx
+            next_idx += 1
+            tasks[idx] = asyncio.create_task(_stream_candidate(idx, candidates[idx]))
+            return True
+
+        winner: int | None = None
+        last_exc: Exception | None = None
+        _launch_next()
+
+        try:
+            while winner is None:
+                if not tasks and not _launch_next():
+                    break
+                step_wait = hedge_delay_s if next_idx < len(candidates) else max_wait_s
+                try:
+                    kind, idx, val = await asyncio.wait_for(out_q.get(), timeout=step_wait)
+                except asyncio.TimeoutError:
+                    if next_idx < len(candidates):
+                        _launch_next()
+                        continue
+                    break
+
+                if kind == "token":
+                    winner = idx
+                    for other_idx, task in list(tasks.items()):
+                        if other_idx != winner and not task.done():
+                            task.cancel()
+                    yield str(val)
+                    break
+
+                tasks.pop(idx, None)
+                if kind == "err" and isinstance(val, Exception):
+                    last_exc = val
+                if next_idx < len(candidates):
+                    _launch_next()
+
+            if winner is not None:
+                while winner in tasks:
+                    kind, idx, val = await asyncio.wait_for(out_q.get(), timeout=25.0)
+                    if idx != winner:
+                        continue
+                    if kind == "token":
+                        yield str(val)
+                    elif kind == "done":
+                        return
+                    elif kind == "err":
+                        if isinstance(val, Exception):
+                            last_exc = val
+                        break
+        finally:
+            for task in list(tasks.values()):
+                if not task.done():
+                    task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks.values(), return_exceptions=True)
+
     if last_exc is not None:
         raise last_exc
     raise RuntimeError("OmniRoute stream yielded no content tokens")

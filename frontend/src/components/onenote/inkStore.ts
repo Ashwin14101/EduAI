@@ -10,6 +10,7 @@
  */
 
 import { estimateMeasure, layoutLatex } from "@/lib/handMath";
+import { measurePenText } from "@/lib/penStrokes";
 
 export const BOARD_W = 1600;
 export const BOARD_H = 900;
@@ -45,6 +46,7 @@ interface InkBase {
   page: number;
   color: string;
   animateWrite?: boolean;
+  animateMs?: number;
 }
 
 export interface InkStroke extends InkBase {
@@ -122,6 +124,7 @@ export type InkAction =
   | { type: "deleteItem"; id: string }
   | { type: "deleteSelected" }
   | { type: "clearPage"; page: number }
+  | { type: "completeAnimations" }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -271,6 +274,15 @@ export function inkReducer(state: InkState, action: InkAction): InkState {
     }
     case "clearPage":
       return commit(state, state.items.filter((i) => i.page !== action.page));
+    case "completeAnimations": {
+      let changed = false;
+      const items = state.items.map((i) => {
+        if (!i.animateWrite) return i;
+        changed = true;
+        return { ...i, animateWrite: false, animateMs: undefined };
+      });
+      return changed ? { ...state, items } : state;
+    }
     case "undo": {
       const previous = state.past[state.past.length - 1];
       if (!previous) return state;
@@ -322,14 +334,17 @@ export function boundsOf(item: InkItem): { left: number; top: number; right: num
     const { w, h } = estimateMathDimensions(item.latex, item.size);
     return { left: item.x, top: item.y, right: item.x + w, bottom: item.y + h };
   }
-  // Text (supports multi-line notes separated by \n): approximate bounding box.
+  // Text (supports multi-line notes separated by \n): measure with real pen stroke widths.
   const lines = item.text.split("\n");
-  const maxLen = Math.max(1, ...lines.map((l) => l.length));
-  const charWidth = item.size * (item.bold ? 0.62 : 0.55);
+  const scale = item.bold ? 1.06 : 1.0;
+  const maxWidth = Math.max(
+    item.size * 0.6,
+    ...lines.map((l) => measurePenText(l, item.size) * scale)
+  );
   return {
     left: item.x,
     top: item.y,
-    right: item.x + maxLen * charWidth,
+    right: item.x + maxWidth,
     bottom: item.y + lines.length * item.size * 1.25,
   };
 }
@@ -362,18 +377,38 @@ export function eraseAt(items: InkItem[], x: number, y: number, radius: number):
 }
 
 /** Estimate natural human stylus writing duration (ms) for an AI-added board item at 1x speed. */
-export function estimateItemWriteMs(item: { kind: InkItem["kind"]; text?: string; latex?: string }): number {
+export function estimateItemWriteMs(item: {
+  kind: InkItem["kind"];
+  text?: string;
+  latex?: string;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  points?: [number, number][];
+}): number {
   if (item.kind === "text") {
     const chars = (item.text || "").replace(/\s+/g, "").length;
-    return Math.max(650, Math.min(7500, chars * 65));
+    return Math.max(2000, Math.min(9500, chars * 155));
   }
   if (item.kind === "math") {
     const visible = (item.latex || "")
       .replace(/\\[a-zA-Z]+/g, "X")
       .replace(/[{}^_\s]/g, "");
-    return Math.max(700, Math.min(6500, visible.length * 75 + 260));
+    return Math.max(2200, Math.min(9500, visible.length * 200 + 550));
   }
-  return 750;
+  if (item.kind === "shape") {
+    const dist = Math.hypot((item.x2 ?? 200) - (item.x1 ?? 0), (item.y2 ?? 80) - (item.y1 ?? 0));
+    return Math.max(1050, Math.min(3600, Math.round(dist * 3.3)));
+  }
+  if (item.points && item.points.length >= 2) {
+    let len = 0;
+    for (let i = 1; i < item.points.length; i++) {
+      len += Math.hypot(item.points[i][0] - item.points[i - 1][0], item.points[i][1] - item.points[i - 1][1]);
+    }
+    return Math.max(1150, Math.min(4000, Math.round(len * 3.3)));
+  }
+  return 1500;
 }
 
 /** Move an item by (dx, dy) board units. */

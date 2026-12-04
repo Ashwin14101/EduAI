@@ -1,21 +1,21 @@
 ## Session Edits
-- **Edited** `frontend/src/hooks/useReadyPlayerMeAvatar.ts` at 2026-12-01 12:12
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:10
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:09
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 11:57
-- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 11:10
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:09
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:08
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:07
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:06
-- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:19
-- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:18
-- **Edited** `backend/app/api/revision.py` at 2026-12-01 00:18
-- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:18
-- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:16
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit; cd /Users/kothaash` →  (2026-12-01 00:13)
-- **Edited** `infra/Dockerfile.frontend` at 2026-12-01 00:13
-- **Edited** `backend/app/api/voice.py` at 2026-12-01 00:03
-- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:03
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:57
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:56
+- **Tested** `rtk ruff check backend/ 2>&1 | head -50` →  (2026-12-04 15:05)
+- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI && rtk pytest backend/tests/ -x -q --tb=short 2>` →  (2026-12-04 15:05)
+- **Edited** `backend/app/knowledge/act_generator.py` at 2026-12-04 15:04
+- **Edited** `backend/data/datasets/EDUCATIONAL_DATASETS.md` at 2026-12-04 15:03
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:58
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:55
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:53
+- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 14:53
+- **Edited** `/tmp/test.py` at 2026-12-04 14:47
+- **Edited** `/tmp/x` at 2026-12-04 13:06
+- **Edited** `frontend/src/app/globals.css` at 2026-12-04 13:04
+- **Tested** `rtk make dev` →  (2026-12-04 12:59)
+- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-03 00:48
+- **Edited** `frontend/src/components/board/Floating3DVisualCards.tsx` at 2026-12-03 00:47
+- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:40
+- **Edited** `frontend/src/components/3d/VectorCalculus3DScene.tsx` at 2026-12-03 00:40
+- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:35
+- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:34
+- **Edited** `frontend/src/components/3d/ThreeDProvider.tsx` at 2026-12-03 00:33
+- **Edited** `frontend/src/app/page.tsx` at 2026-12-03 00:32

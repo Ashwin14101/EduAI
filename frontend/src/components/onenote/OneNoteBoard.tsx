@@ -52,6 +52,7 @@ export interface OneNoteBoardProps {
   pagesLabel: string;
   onAddPage?: () => void;
   writeSpeed?: number;
+  paused?: boolean;
   defaultShowPages?: boolean;
   focusSectionY?: number | null;
   children?: React.ReactNode;
@@ -458,6 +459,7 @@ export function OneNoteBoard({
   pagesLabel,
   onAddPage,
   writeSpeed = 1,
+  paused = false,
   defaultShowPages = false,
   focusSectionY = null,
   children,
@@ -488,6 +490,8 @@ export function OneNoteBoard({
   const selectedRef = useRef(selected);
   const sheetHeightRef = useRef(BOARD_H);
   const writeSpeedRef = useRef(writeSpeed);
+  const pausedAnimRef = useRef(paused);
+  const lastFrameTimeRef = useRef<number | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const liveRef = useRef<InkItem[] | null>(null);
   const pendingPointRef = useRef<Point | null>(null);
@@ -502,6 +506,7 @@ export function OneNoteBoard({
   inkRef.current = ink;
   selectedRef.current = selected;
   writeSpeedRef.current = writeSpeed;
+  pausedAnimRef.current = paused;
 
   const setGesture = (g: Gesture | null) => {
     gestureRef.current = g;
@@ -785,6 +790,16 @@ export function OneNoteBoard({
 
   // Progressive stylus writing queue for AI-added ink items (`item.animateWrite === true`).
   useEffect(() => {
+    const animateMap = new Map<string, InkItem>();
+    for (const item of pageItems) {
+      if (item.animateWrite) {
+        animateMap.set(item.id, item);
+      } else if (!completedAnimIdsRef.current.has(item.id)) {
+        // Items flagged completeAnimations / static strokes should not remain paused in queue
+        completedAnimIdsRef.current.add(item.id);
+      }
+    }
+
     if (writeSpeedRef.current >= 10) {
       let changed = false;
       for (const item of pageItems) {
@@ -795,12 +810,22 @@ export function OneNoteBoard({
       }
       animQueueRef.current = [];
       activeAnimRef.current = null;
+      lastFrameTimeRef.current = null;
       if (animRafRef.current !== null) {
         cancelAnimationFrame(animRafRef.current);
         animRafRef.current = null;
       }
       if (changed) setAnimFrame((prev) => ({ activeId: null, progress: 1, tick: prev.tick + 1 }));
       return;
+    }
+
+    // Drop canceled / already-completed items from pending animation state
+    animQueueRef.current = animQueueRef.current.filter(
+      (q) => animateMap.has(q.id) && !completedAnimIdsRef.current.has(q.id)
+    );
+    if (activeAnimRef.current && (!animateMap.has(activeAnimRef.current.id) || completedAnimIdsRef.current.has(activeAnimRef.current.id))) {
+      activeAnimRef.current = null;
+      setAnimFrame((prev) => ({ activeId: null, progress: 1, tick: prev.tick + 1 }));
     }
 
     const queuedIds = new Set(animQueueRef.current.map((q) => q.id));
@@ -811,32 +836,50 @@ export function OneNoteBoard({
         activeAnimRef.current?.id !== item.id &&
         !queuedIds.has(item.id)
       ) {
-        animQueueRef.current.push({ id: item.id, durationMs: estimateItemWriteMs(item) });
+        const hasClock = typeof item.animateMs === "number" && item.animateMs > 0;
+        const durationMs = hasClock ? (item.animateMs as number) : estimateItemWriteMs(item);
+        animQueueRef.current.push({ id: item.id, durationMs });
       }
     }
 
     const stepLoop = (now: number) => {
+      const dt = lastFrameTimeRef.current !== null ? now - lastFrameTimeRef.current : 0;
+      lastFrameTimeRef.current = now;
+
       if (writeSpeedRef.current >= 10) {
         for (const q of animQueueRef.current) completedAnimIdsRef.current.add(q.id);
         if (activeAnimRef.current) completedAnimIdsRef.current.add(activeAnimRef.current.id);
         animQueueRef.current = [];
         activeAnimRef.current = null;
+        lastFrameTimeRef.current = null;
         animRafRef.current = null;
         setAnimFrame((prev) => ({ activeId: null, progress: 1, tick: prev.tick + 1 }));
+        return;
+      }
+
+      if (pausedAnimRef.current && activeAnimRef.current) {
+        activeAnimRef.current.startTime += dt;
+        animRafRef.current = requestAnimationFrame(stepLoop);
         return;
       }
 
       if (!activeAnimRef.current) {
         const next = animQueueRef.current.shift();
         if (!next) {
+          lastFrameTimeRef.current = null;
           animRafRef.current = null;
           setAnimFrame((prev) => (prev.activeId === null ? prev : { activeId: null, progress: 1, tick: prev.tick + 1 }));
           return;
         }
+        const matched = animateMap.get(next.id);
+        const rawDur =
+          matched && typeof matched.animateMs === "number" && matched.animateMs > 0
+            ? next.durationMs
+            : Math.max(80, next.durationMs / Math.max(0.25, writeSpeedRef.current));
         activeAnimRef.current = {
           id: next.id,
           startTime: now,
-          durationMs: Math.max(80, next.durationMs / Math.max(0.25, writeSpeedRef.current)),
+          durationMs: Math.max(80, rawDur),
         };
       }
 
@@ -874,17 +917,10 @@ export function OneNoteBoard({
 
   const isPenActive = Boolean(activePen);
 
-  // Automatically zoom gently in while AI is actively writing by hand, then settle back to 100% if user didn't lock zoom.
+  // Keep board at 100% width by default so both left and right columns never clip horizontally.
   useEffect(() => {
     if (userZoomedRef.current) return;
-    if (isPenActive) {
-      setZoom((z) => (z === 112 ? z : 112));
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      if (!userZoomedRef.current) setZoom(100);
-    }, 1500);
-    return () => window.clearTimeout(timer);
+    setZoom(100);
   }, [isPenActive]);
 
   // Pan cleanly to the next fresh white region of the same OneNote board when starting a new part or follow-up.

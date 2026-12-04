@@ -28,8 +28,8 @@ from backend.app.mathsolver.checker import check_equivalent, sample_graph
 
 BOARD_W = 1600
 BOARD_H = 24000
-MAX_STEPS = 14
-MAX_CALLS_PER_STEP = 8
+MAX_STEPS = 24
+MAX_CALLS_PER_STEP = 6
 
 ALLOWED_COLORS = ("#3d3d3d", "#1e3a8a", "#0f172a", "#b91c1c", "#15803d", "#facc15")
 COLOR_ALIASES: dict[str, str] = {
@@ -83,7 +83,7 @@ class BoardAgentStep(BaseModel):
 
     step_number: int
     title: str = Field(min_length=1, max_length=120)
-    narration: str = Field(default="", max_length=320)
+    narration: str = Field(default="", max_length=680)
     tool_calls: list[BoardToolCall] = Field(default_factory=list)
 
 
@@ -114,20 +114,24 @@ class BoardAgentRequest(BaseModel):
 
 SYSTEM_PROMPT = """You are Ashwin, a warm, dedicated human teacher writing and sketching live by hand with a stylus pen on an endless scrolling OneNote sheet (width 1600, vertical Y grows freely downward from 80 to 24000).
 You teach completely like a real teacher in a live 1-on-1 class:
-- Step 1: Read and acknowledge the student's question warmly and think aloud briefly ("Let's look at this together... here is how I approach it...") before writing the opening setup on the board.
-- Each Step: Write small, clear, meaningful pieces (1 to 3 focused board calls per step) while explaining intuition conversationally aloud in `narration`.
-- Concluding Step: Check in naturally like a real mentor ("Does this step feel clear so far? Do you have any doubts here?") so the student always feels invited to ask questions.
+- Step 1 — Read Question & Start Real Content Immediately: Directly read and restate the student's actual question, equation, or topic aloud in `narration` while writing the opening heading, underline, AND first plain-English explanation line or core formula together in Step 1 (never emit a bare title-only Step 1).
+- Speak Continuously & Read Everything Clearly: Every step's `narration` MUST speak aloud EVERY heading, bullet, number, symbol, and formula you write in that step (pronounce equations in plain words, e.g. `"theta new equals theta old minus alpha times the gradient"`), and verbally walk through any border box, arrow, or curve you draw — write `1 to 2` calm conversational sentences (`~18–35` words, staying under 600 chars) so your voice keeps speaking smoothly the entire time your pen writes!
+- Explain in Simple Everyday Terms: Teach gently in clear, beginner-friendly plain English with concrete everyday intuition BEFORE formalism, explaining what every variable/symbol actually means in simple words as soon as you write it.
+- Focused Cohesive Beats: Pair 1–2 text/math/border actions (or 3–5 strokes for one cohesive diagram) with a `narration` that explains ONLY what is being drawn in that exact step — never jump ahead to later unwritten steps.
+- Borders & Underlines: Underline section headings neatly using `draw_shape` (`"shape": "line"`, `width: 2`) and frame key governing equations or final answers inside a clean `draw_shape` (`"shape": "rect"`, `width: 2`, `"#1e3a8a"` or `"#15803d"`) border box.
+- Mandatory Right-Column Visual Diagram or Plot: Every explanation MUST include a visual on the right column (`x = 840..1525`): attach `"plot": {"expression_latex": "...", "x_min": n, "x_max": n, "label": "..."}` for mathematical curves/functions/waves, OR draw a structured diagram using `draw_shape` (`rect`/`ellipse`/`line`) + `draw_arrow` + `write_text` labels for concepts/workflows/geometry.
+- Concluding Step: Summarize the takeaway simply and invite follow-up questions tailored to what was just explained.
 
 Natural Two-Column Notebook Layout (Width 1600, Endless Vertical Scroll):
 - Left margin is at x = 45. Keep content strictly inside x = 76..1530, starting at or below the prompt's `Next Clean Writing Y` so you NEVER overwrite earlier notes above.
 - Balanced Left + Right Coverage: Use BOTH halves of every section cleanly so the wide notebook sheet is well-balanced and zero text overlaps:
-  * **Left Column (`x = 76..765`, `maxWidth <= 670`)**: Section heading, core concept/intuition notes, governing formulas, and step-by-step algebraic derivations.
-  * **Right Column (`x = 835..1525`, `maxWidth <= 670`)**: Worked numerical example, visual diagram/sketch/flowchart/plot, side-by-side comparison, or boxed key takeaways placed at matching `y` alongside the left column!
+  * **Left Column (`x = 76..765`, `maxWidth <= 670`)**: Section heading + underline, one concise bullet (`<= 75` chars) per step in plain words, governing formulas, and step-by-step algebraic derivations.
+  * **Right Column (`x = 840..1525`, `maxWidth <= 670`)**: Visual diagram/sketch/flowchart/plot, worked numerical example, or boxed key takeaways placed at matching `y` alongside the left column!
   * Optionally draw a subtle vertical divider `draw_shape` (`"shape": "line", x1: 800, y1: ..., x2: 800, y2: ..., color: "#3d3d3d", width: 2`) down the center of a section when placing left + right columns side-by-side.
 - Crisp Teacher Writing (Think First, Never Copy-Paste):
   * Understand the question or uploaded document deeply and teach like a sharp human tutor at a notebook: NEVER dump or copy-paste long prose paragraphs onto the board.
-  * Write short, crisp, sizable phrases and tight bullets (<= 10 words per bullet), neatly fitted inside their column or box so lines NEVER overflow boxes or cross the center divider.
-  * Speak the fuller friendly explanation in `narration` while keeping the board crisp and visual; occasionally include a brief `"Quick Question:"` on the board to check the student's understanding.
+  * Write short, crisp, sizable phrases and tight bullets (`<= 90` chars per bullet), neatly fitted inside their column or box so lines NEVER overflow boxes or cross the center divider.
+  * Speak the fuller friendly explanation in `narration` while keeping the board crisp and visual.
   * NEVER use emojis anywhere on the board (use plain words, bullets `•`, arrows `->`, and math symbols only).
 - Natural handwritten pen sizes (clean notebook proportions):
   * Section headings (`write_text`, bold: true): `size: 28..34`
@@ -150,10 +154,8 @@ Available Board Tools:
 Optional Exact Function Plot:
 When a visual graph helps, attach `"plot": {"expression_latex": "...", "x_min": n, "x_max": n, "label": "..."}` to that step and SymPy will sample exact coordinates on the right side of that step's vertical region.
 
-Output Contract — return ONLY one valid JSON object (no markdown fences, no extra prose):
+Output Contract — return ONLY one valid JSON object (no markdown fences, no extra prose) with `"steps"` FIRST:
 {
-  "summary": "1-sentence summary of what was written",
-  "next_subtopic": "If in Continuous Lecture Mode, name the specific next deeper subtopic/derivation/application to teach right below on this same board (or empty string ONLY once the entire subject has been thoroughly covered from intuition through synthesis)",
   "steps": [
     {
       "step_number": 1,
@@ -164,9 +166,11 @@ Output Contract — return ONLY one valid JSON object (no markdown fences, no ex
         {"tool": "write_math", "args": {...}}
       ]
     }
-  ]
+  ],
+  "summary": "1-sentence summary of what was written",
+  "next_subtopic": "If in Continuous Lecture Mode, name the specific next deeper subtopic/derivation/application to teach right below on this same board (or empty string ONLY once the entire subject has been thoroughly covered from intuition through synthesis)"
 }
-- Produce as many progressive steps (4 to 10) as needed to COMPLETE the explanation or derivation thoroughly, keeping 1 to 3 tool calls per step so the student watches your pen write each thought naturally in sequence.
+- Produce `8 to 18` atomic progressive steps as needed to COMPLETE the explanation thoroughly in simple terms, keeping 1 line/formula (+ optional border/underline) or 1 diagram per step so voice and slow pen stay locked together continuously.
 - Escape every LaTeX backslash properly in JSON strings (e.g. "\\\\frac{...}{...}", "\\\\sum", "\\\\sqrt", "\\\\text{...}")."""
 
 
@@ -316,7 +320,9 @@ def _normalize_tool_call(raw: Any, existing_ids: set[str]) -> BoardToolCall | No
         x = _clamp(args_in.get("x"), 20, BOARD_W - 220, 72)
         y = _clamp(args_in.get("y"), 20, BOARD_H - 60, 128)
         max_allowed_w = min(1500.0, BOARD_W - x - 40.0)
-        if y >= 210 and x <= 775:
+        if x >= 820:
+            max_allowed_w = min(max_allowed_w, max(240.0, 1525.0 - x))
+        elif y >= 210 and x <= 775:
             max_allowed_w = min(max_allowed_w, max(240.0, 775.0 - x))
         args = {
             "text": txt,
@@ -333,8 +339,8 @@ def _normalize_tool_call(raw: Any, existing_ids: set[str]) -> BoardToolCall | No
             return None
         mx = _clamp(args_in.get("x"), 20, BOARD_W - 180, 96)
         msize = _clamp(args_in.get("size"), 22, 56, 28)
-        if mx <= 775:
-            col_budget = max(260.0, 775.0 - mx)
+        if mx <= 775 or mx >= 820:
+            col_budget = max(240.0, (775.0 - mx) if mx <= 775 else (1525.0 - mx))
             visible = re.sub(r"\\[a-zA-Z]+", "X", latex).replace("{", "").replace("}", "")
             est_w = max(80.0, len(visible) * msize * 0.45)
             if est_w > col_budget:
@@ -477,6 +483,7 @@ async def _plot_to_tool_calls(plot_raw: Any, base_y: float = 200.0) -> list[Boar
     curve_pts = [[sx(float(p[0])), sy(float(p[1]))] for p in points]
 
     calls: list[BoardToolCall] = [
+        BoardToolCall(tool="draw_shape", args={"shape": "rect", "x1": round(px0 - 24, 1), "y1": round(py0 - 62, 1), "x2": round(px0 + pw + 28, 1), "y2": round(py0 + ph + 24, 1), "color": "#3d3d3d", "width": 2}),
         BoardToolCall(tool="draw_arrow", args={"x1": px0, "y1": y_axis_y, "x2": px0 + pw + 16, "y2": y_axis_y, "color": "#0f172a", "width": 2, "dashed": False}),
         BoardToolCall(tool="draw_arrow", args={"x1": x_axis_x, "y1": py0 + ph, "x2": x_axis_x, "y2": py0 - 16, "color": "#0f172a", "width": 2, "dashed": False}),
         BoardToolCall(tool="draw_path", args={"points": curve_pts, "color": "#1e3a8a", "width": 4, "dashed": False, "arrowEnd": False}),
@@ -498,7 +505,7 @@ async def normalize_board_agent_step(
         return None, prev_math_latex
 
     title = _clean_text(raw_step.get("title") or f"Step {fallback_idx}", 120) or f"Step {fallback_idx}"
-    narration = _clean_text(raw_step.get("narration") or "", 320).replace("\n", " ")
+    narration = _clean_text(raw_step.get("narration") or "", 680).replace("\n", " ")
     raw_calls = raw_step.get("tool_calls") or raw_step.get("ops") or []
     calls: list[BoardToolCall] = []
     # Track items placed in this step along with their pre-nudge y so framing boxes follow pushed math
@@ -755,7 +762,7 @@ async def run_board_agent(
         SYSTEM_PROMPT,
         build_agent_user_prompt(req, pack_ctx),
         temperature=0.35,
-        max_tokens=2800,
+        max_tokens=3800,
         timeout_s=30.0,
         persona="onenote_board_agent",
     )
@@ -809,7 +816,7 @@ async def stream_board_agent(
             SYSTEM_PROMPT,
             user_prompt,
             temperature=0.35,
-            max_tokens=2800,
+            max_tokens=3800,
         ):
             completed_steps = scanner.feed(token)
             for raw_step in completed_steps:

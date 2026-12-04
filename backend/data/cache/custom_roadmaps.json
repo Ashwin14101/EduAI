@@ -106,7 +106,7 @@
       10
     ],
     "source": "offline_fallback",
-    "load_ms": 72.678
+    "load_ms": 44.069
   },
   "llm_inference_engineer": {
     "subject": "llm_inference_engineer",
@@ -317,5 +317,94 @@
     ],
     "source": "omniroute_live",
     "load_ms": 4074.451
+  },
+  "ai_engineering_roadmap": {
+    "subject": "ai_engineering_roadmap",
+    "title": "Ai engineering roadmap",
+    "total_skills": 8,
+    "skills": [
+      {
+        "id": 1,
+        "name": "Ai engineering roadmap: Core Foundations & Vocabulary",
+        "prerequisites_json": [],
+        "description": "Establish first-principles notation, terminology, and mental models.",
+        "estimated_hours": 4
+      },
+      {
+        "id": 2,
+        "name": "Ai engineering roadmap: Mathematical & Architectural Mechanics",
+        "prerequisites_json": [
+          1
+        ],
+        "description": "Understand internal transformations, state flow, and invariants.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 3,
+        "name": "Ai engineering roadmap: Component Implementation Patterns",
+        "prerequisites_json": [
+          2
+        ],
+        "description": "Build clean baseline modules and trace data step by step.",
+        "estimated_hours": 6
+      },
+      {
+        "id": 4,
+        "name": "Ai engineering roadmap: Tooling, Frameworks & Integration",
+        "prerequisites_json": [
+          3
+        ],
+        "description": "Connect ecosystem libraries and validate real interfaces.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 5,
+        "name": "Ai engineering roadmap: Bottlenecks, Scaling & Latency",
+        "prerequisites_json": [
+          4
+        ],
+        "description": "Measure throughput, memory, and complexity trade-offs.",
+        "estimated_hours": 6
+      },
+      {
+        "id": 6,
+        "name": "Ai engineering roadmap: Error Handling, Edge Cases & Debugging",
+        "prerequisites_json": [
+          5
+        ],
+        "description": "Diagnose failure modes, race conditions, and boundary inputs.",
+        "estimated_hours": 4
+      },
+      {
+        "id": 7,
+        "name": "Ai engineering roadmap: Testing, Evaluation & Benchmarking",
+        "prerequisites_json": [
+          6
+        ],
+        "description": "Write quantitative checks and validate accuracy/reliability.",
+        "estimated_hours": 5
+      },
+      {
+        "id": 8,
+        "name": "Ai engineering roadmap: Production Deployment & Capstone",
+        "prerequisites_json": [
+          7
+        ],
+        "description": "Ship an end-to-end project and defend architecture decisions.",
+        "estimated_hours": 8
+      }
+    ],
+    "topological_order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "source": "offline_fallback",
+    "load_ms": 14141.79
   }
 }

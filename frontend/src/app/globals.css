@@ -57,10 +57,8 @@ html {
 
 body {
   font-family: var(--font-sans);
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 75% 45% at 20% 0%, rgba(255, 183, 0, 0.08), transparent 65%),
-    radial-gradient(ellipse 65% 45% at 85% 15%, rgba(0, 212, 184, 0.06), transparent 60%);
+  background-color: transparent;
+  background-image: none;
   color: var(--fg);
   line-height: 1.6;
   min-height: 100vh;

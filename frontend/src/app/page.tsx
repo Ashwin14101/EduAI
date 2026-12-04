@@ -7,6 +7,7 @@ import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Tar
 import { useAuth } from "@/lib/useAuth";
 import { useThreeD } from "@/components/3d/ThreeDProvider";
 import * as THREE from "three";
+import { HeroBoard } from "@/components/brand/HeroBoard";
 
 const STARTERS = ["photosynthesis", "solve 2x + 3 = 11", "how does a binary search work?", "supply and demand"];
 
@@ -318,7 +319,7 @@ export default function HomePage() {
         </div>
         </div>
         <div className="home-hero-art" style={{ opacity: 0.8 }}>
-          {/* HeroBoard can stay or we replace with 3D */}
+          <HeroBoard />
         </div>
       </section>
 

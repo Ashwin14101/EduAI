@@ -1,12 +1,13 @@
 """Tests for feature flags."""
 
 import pytest
+
 from backend.app.core.flags import (
+    DEFAULT_FLAGS,
     FeatureFlag,
     FlagsConfig,
     get_flags_config,
     is_feature_enabled,
-    DEFAULT_FLAGS,
 )
 
 

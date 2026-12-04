@@ -41,7 +41,12 @@ payload = json.loads(sys.stdin.read())
 
 if payload.get("mode") == "sample":
     try:
-        expr = latex2sympy(payload["a"])
+        raw_expr = payload["a"].strip()
+        parts_eq = [p.strip() for p in raw_expr.split("=") if p.strip()]
+        target_tex = parts_eq[-1] if len(parts_eq) >= 2 else raw_expr
+        expr = latex2sympy(target_tex)
+        if isinstance(expr, sympy.Equality):
+            expr = expr.rhs
         free = sorted(expr.free_symbols, key=lambda sym: sym.name)
         var = next((sym for sym in free if sym.name == "x"), free[0] if free else None)
         if var is None:

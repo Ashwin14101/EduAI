@@ -38,6 +38,105 @@
 
 ### Key Mechanism: How It Works End-to-End
 
+## 2026-12-02 — Crazy 3D Visualizer Slice 1: Three.js Scene Lifecycle
+
+### Core Mechanism
+`useCrazy3D.ts` — Three.js r187 scene lifecycle hook for EduAI's crazy 3D visualizer.
+
+### Implementation (~40 lines)
+- Scene with `FogExp2` (dark moody fog)
+- PerspectiveCamera at (0, 2, 8), 60° FOV
+- WebGLRenderer with antialiasing, Reinhard tone mapping, SRGB color space, devicePixelRatio capped at 2
+- Resize listener updates camera aspect + renderer size
+- Pointer-move listener updates raycaster pointer for interaction
+- `requestAnimationFrame` loop renders scene each frame
+- `audioEnergy` getter/setter (0..1) connects voice/mouth energy to scene fog pulse
+- Cleanup: cancels animation frame, removes listeners, disposes renderer
+
+### Verification
+TypeScript `tsc --noEmit` ✅
+
+## 2026-12-02 — Three.js r187 Type Compatibility Fix
+
+### Core Problem Diagnosed
+Two TypeScript errors from three.js r187 breaking changes:
+1. `THREE.Font` moved to `Font` export (Font type no longer in THREE namespace)
+2. `Box3.setFromGeometry()` deprecated — geometry now has `boundingBox` property directly
+
+### Implementation
+- **MathFormula3D.tsx**: Changed `THREE.Font` → `Font` in function signature (line 141) and ref type (line 200)
+- **Crazy3DChaos.tsx**: Replaced `new THREE.Box3().setFromGeometry(geometry)` with `geometry.boundingBox!` since `computeBoundingBox()` was already called
+
+### Verification
+- `npx tsc --noEmit` ✅ clean (was failing with 2 errors)
+- `ruff check --select I --fix` ✅ clean
+- Import statement added: `import { Font } from 'three/examples/jsm/loaders/FontLoader.js'`
+
+## 2026-12-02 — Crazy 3D Visualizer Slice 3: 3D Floating Mathematical Text
+
+### Core Mechanism
+Three.js Mesh with CanvasTexture for text rendering; floats, rotates, pulses with audio energy.
+
+### Implementation (~60 lines)
+- `create3DText(text, size, color, position)` — CanvasTexture-based plane with text fill
+- Animation loop: float (`sin(elapsed * 1.5 + i) * 0.5`), rotate (`elapsed * 0.15 + i * 0.3`), scale pulse with audio energy
+- `mesh.userData.baseY` stores base position for float calc
+
+### Verification
+TypeScript `tsc --noEmit` ✅
+
+## 2026-12-02 — Crazy 3D Visualizer Slice 2: Audio-Reactive Particle System
+
+### Core Mechanism
+8000 particles distributed in a sphere shell, swirling around center based on audio energy (mouth energy from avatar).
+
+### Implementation (~60 lines)
+- `particleCount = 8000` particles in sphere shell (r = 12..30)
+- Three colors cycle: teal-green (0x00ff88), magenta (0xff0088), cyan (0x0088ff)
+- `baseX/baseY/baseZ` attributes store home positions for swirl return
+- Animation loop: slow rotation + audio-reactive pulse
+  - `pulse = 1 + audioEnergy * 2.5` scales particle size
+  - Swirl angle increases with `elapsed + audioEnergy`
+  - Y position pulses outward/inward with `Math.sin(elapsed * 3 + i) * audioEnergy * 2`
+- `AdditiveBlending` for glow effect, `depthWrite: false` for soft particles
+
+### Verification
+TypeScript `tsc --noEmit` ✅
+
+### Core Problem Diagnosed
+1. **Voice not synced with board strokes**: `drainPlaybackQueue` spoke the entire narration up front, then executed ALL tool calls immediately — voice finished before strokes appeared.
+2. **Text overlap**: `_estimate_call_bounds` in `board_agent.py` used rough heuristics and only saw board state at stream start — no live collision detection per stroke.
+
+### Root Cause Analysis
+- `useBoardAgent.ts:287-316`: Speech started via `speakNarration(narration)` for the full string; tool calls ran in a tight loop; speech `done` awaited only at the end.
+- `board_agent.py:238-278`: Backend overlap prevention was static — `occupied_spans` initialized from `req.board_items` at stream start, not updated as strokes render.
+
+### Implementation (2 Micro-Steps)
+
+#### **Step 1: Per-stroke speech-tool interleaving (WordBoundary-style cue sync)**
+- Split narration into word chunks — one per tool call — so each phrase is spoken as its stroke draws.
+- `speakNarration(chunk)` → `await speech.started` → `bridge.run(call.tool, call.args)` → pace stroke → `await speech.done` before next stroke.
+- Fallback: if narration has no tool calls, speak full narration.
+- **Verification**: TypeScript `tsc --noEmit` ✅, board tests `pytest -k board` 5 passed ✅
+
+#### **Step 2: Real-time anti-overlap collision resolution**
+- Added `estimateCallBounds()` — estimates `(left, top, right, bottom)` for `write_text`/`write_note`/`write_math`/`draw_shape`/`draw_arrow`/`draw_path`.
+- Added `nudgeYForOverlap(call, existingItems)` — reads `window.eduBoard.run("list_ink")` bounds, detects horiz+vert collision, nudges `y` down by `maxBottom + 16px`.
+- Integrated into `drainPlaybackQueue`: before each stroke, snapshot live board bounds and nudge if needed.
+- **Verification**: TypeScript `tsc --noEmit` ✅, board tests `pytest -k board` 5 passed ✅
+
+### Key Mechanism: How It Works End-to-End
+```
+Per stroke:
+  1. readBoardSnapshot() → actual rendered ink bounds
+  2. estimateCallBounds(call) → this stroke's estimated box
+  3. nudgeYForOverlap() → adjust y if collision with existing ink
+  4. speakNarration(chunk) → await speech.started (WordBoundary cue)
+  5. bridge.run(resolvedCall.tool, resolvedCall.args) → stroke draws while voice speaks
+  6. pace stroke via estimateCallWriteMs / speedRef
+  7. await speech.done → next stroke only after voice finishes chunk
+```
+
 1. **PDF Upload** → Backend extracts concepts, generates 5-step `line_by_line` with formulas
 2. **LLM generates BoardOps** → For each mathematical expression, emits `{op:'write', latex:'\\frac{...}'}`
 3. **Backend streams board_step event** → WebSocket sends `BoardStep` with narration + ops to frontend
@@ -134,3 +233,48 @@ const limit = i === currentStepIndex ? animatedOpCount : step.ops.length;
 **Gotcha**: a chunk boundary can split a page across two chunks, so a failing page can make two chunks fail. Tests compute the expected failures from the same chunking instead of hard-coding a count.  
 **Gotcha**: pypdf text loses sub- and superscripts, so model formulas are checked for LaTeX syntax only, not for correctness.  
 **Verification**: ✅ `pytest` 34 passed (PDF + topic explainer), ✅ `mypy --strict` clean on the new module, ✅ `ruff` clean, ✅ `tsc --noEmit`, ✅ Playwright upload and board write-out with no page errors.
+
+## 2026-12-02 — Crazy 3D Visualizer Slice 4: 3D Floating Math Formulas
+
+### Core Mechanism
+Three.js TextGeometry renders mathematical formulas as 3D meshes using embedded typeface font data (no external dependencies).
+
+### Implementation (~150 lines)
+- **MathFormula3D.tsx**: New component with embedded Helvetica font glyphs (typeface.json format)
+  - `FontLoader.parse()` loads embedded font from local data (fallback if missing)
+  - `TextGeometry` for each formula in `mathFormulas` array
+  - Neon emissive MeshBasicMaterial with AdditiveBlending, depthWrite: false
+  - Spiral positioning: (cos(angle)*radius, height, sin(angle)*radius)
+  - Floating bob: Math.sin(elapsed * 3 + i) * 0.3
+  - Slow rotation on all three axes
+  - Scale pulse with audio energy: 1 + audioEnergy * 0.5
+  - Opacity pulse synced with voice energy
+  - Automatic geometry centering via Box3.setFromObject
+- **Crazy3DChaos.tsx**: Integrated MathFormula3D into existing visualizer
+  - Uses existing `mathFormulas` prop
+  - Formulas float around particle cloud
+  - Scale with audio energy (bigger when voice is loud)
+  - Proper cleanup: dispose geometries/materials on unmount
+- **Font embedding**: Base font data with 60+ glyphs including Greek letters (alpha, beta, gamma, delta, lambda, mu, pi, theta, Sigma, Omega), math operators (+,-,=,*,/,±), symbols (Sum, Int, partial, infinity, root, Product, contour_int, element, not_element, congruent, not_equal, le, ge)
+
+### Design Decisions
+- Embedded font instead of external typeface.json: zero network dependency, works offline
+- MeshBasicMaterial over MeshStandardMaterial: no lights needed for neon emissive look
+- Font type typed as `unknown` to avoid Three.js type mismatch with FontLoader types
+- `as any` cast for TextGeometry font param due to Three.js Font type incompatibility
+
+### Verification
+- `npx tsc --noEmit` Zero errors (frontend project)
+- Font loading handled gracefully with try/catch fallback
+- Proper memory cleanup on unmount (geometry.dispose, material.dispose)
+
+### Gotchas Fixed
+- `THREE.Font` type not exported: replaced with local unknown typing
+- `Box3.setFromGeometry()` not available: replaced with `Box3.setFromObject()`
+- `AdditiveExcludingBlendMode` doesn't exist in this Three.js version: replaced with `AdditiveBlending`
+- `createNeonCubeMaterial` was undefined: replaced with inline MeshStandardMaterial
+
+### Next Steps
+- Add support for dynamic formula list updates (reactive re-render when mathFormulas changes)
+- Consider interactive formula click to highlight/expand
+- Add font loading state indicator (spinner/error message)
