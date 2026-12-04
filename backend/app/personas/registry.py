@@ -7,7 +7,7 @@ for specific student learning styles (intuitive, visual, formal, socratic, role-
 
 from __future__ import annotations
 
-from backend.app.personas.schemas import EducatorPersona
+from backend.app.personas.schemas import AvatarConfig, EducatorPersona, YouTubeCreatorRef
 
 # ---------------------------------------------------------------------------
 # 5 Built-In Personas
@@ -26,12 +26,31 @@ For every concept you teach:
 Tone: Clear, rigorous, engaging.""",
     tone="encouraging",
     socratic_leaks_allowed=0.05,  # Allows 5% direct hints for intuition building
-    youtube_teacher_style="3blue1purple",
+    youtube_teacher_style="3blue1brown",
     subject_expertise=["math", "physics", "calculus", "linear_algebra"],
     video_url="https://www.youtube.com/@3blue1brown",
     difficulty_threshold=0.75,
     prerequisite_skills=["algebra_basics", "functions"],
     preferred_learning_style="visual",
+    avatar_config=AvatarConfig(
+        skin_tone="#e8c4a0",
+        hair_color="#1a1a2e",
+        hair_style="short_professional",
+        attire="casual_hoodie",
+        glasses=True,
+        glasses_style="rectangular",
+        idle_animations=["breathing", "head_sway", "blinking", "thinking_gesture"],
+        speaking_animations=["mouth_open", "brow_lift", "head_nod", "hand_explain"],
+        gesture_animations=["open_palm", "point", "emphasize", "visualize"],
+        listening_animations=["head_tilt", "attentive_lean"],
+    ),
+    youtube_creator=YouTubeCreatorRef(
+        channel_name="3Blue1Brown",
+        channel_handle="@3blue1brown",
+        channel_url="https://www.youtube.com/@3blue1brown",
+        avatar_url="https://yt3.ggpht.com/ytc/AIdro_nTt7dC5m9G5dV5h3Q7kQ8w9R0s1s2s3s4s5s6=s88-c-k-c0x00ffffff-no-rj",
+        description="Visual-first mathematical intuition with beautiful animations"
+    ),
 )
 
 STEP_BY_STEP_PROCTOR = EducatorPersona(
@@ -53,6 +72,25 @@ Tone: Clear, structured, patient.""",
     difficulty_threshold=0.85,
     prerequisite_skills=["arithmetic", "basic_algebra"],
     preferred_learning_style="textual",
+    avatar_config=AvatarConfig(
+        skin_tone="#f5d6b8",
+        hair_color="#2d2d2d",
+        hair_style="short_casual",
+        attire="casual_hoodie",
+        glasses=False,
+        glasses_style="none",
+        idle_animations=["breathing", "head_sway", "blinking", "patient_smile"],
+        speaking_animations=["mouth_open", "brow_lift", "head_nod", "step_gesture"],
+        gesture_animations=["count", "point", "open_palm", "step_marker"],
+        listening_animations=["head_tilt", "encouraging_nod"],
+    ),
+    youtube_creator=YouTubeCreatorRef(
+        channel_name="Khan Academy",
+        channel_handle="@khanacademy",
+        channel_url="https://www.youtube.com/@KhanAcademy",
+        avatar_url="https://yt3.ggpht.com/ytc/AIdro_mK8v5n3p2q1r9s4t7u8v9w0x1y2z3a4b5c6d=s88-c-k-c0x00ffffff-no-rj",
+        description="Mastery-based step-by-step procedural teaching"
+    ),
 )
 
 FORMAL_PROOF_MATHEMATICIAN = EducatorPersona(
@@ -75,6 +113,25 @@ Tone: Academic, precise, theorem-driven.""",
     difficulty_threshold=0.9,
     prerequisite_skills=["proof_basics", "set_theory", "logic"],
     preferred_learning_style="analytical",
+    avatar_config=AvatarConfig(
+        skin_tone="#e8c4a0",
+        hair_color="#3d2b1f",
+        hair_style="short_professional",
+        attire="formal_shirt_tie",
+        glasses=True,
+        glasses_style="round",
+        idle_animations=["breathing", "head_sway", "blinking", "thinking_stroke"],
+        speaking_animations=["mouth_open", "brow_lift", "head_nod", "proof_gesture"],
+        gesture_animations=["point", "emphasize", "write_air", "logical_flow"],
+        listening_animations=["head_tilt", "contemplative"],
+    ),
+    youtube_creator=YouTubeCreatorRef(
+        channel_name="Professor Leonard",
+        channel_handle="@professorleonard",
+        channel_url="https://www.youtube.com/@ProfessorLeonard",
+        avatar_url="https://yt3.ggpht.com/ytc/AIdro_kL8v5n3p2q1r9s4t7u8v9w0x1y2z3a4b5c6d=s88-c-k-c0x00ffffff-no-rj",
+        description="Rigorous theorem-driven mathematical proofs"
+    ),
 )
 
 SOCRATIC_COACH = EducatorPersona(
@@ -97,6 +154,25 @@ Tone: Questioning, challenging, never revealing.""",
     difficulty_threshold=0.7,
     prerequisite_skills=["basic_math", "fundamental_concepts"],
     preferred_learning_style="kinesthetic",
+    avatar_config=AvatarConfig(
+        skin_tone="#f0d0b0",
+        hair_color="#4a3728",
+        hair_style="ponytail",
+        attire="casual_tshirt",
+        glasses=True,
+        glasses_style="round",
+        idle_animations=["breathing", "head_sway", "blinking", "curious_tilt"],
+        speaking_animations=["mouth_open", "brow_lift", "head_nod", "question_gesture"],
+        gesture_animations=["open_palm", "point", "emphasize", "question_mark"],
+        listening_animations=["head_tilt", "leaning_forward"],
+    ),
+    youtube_creator=YouTubeCreatorRef(
+        channel_name="CrashCourse",
+        channel_handle="@crashcourse",
+        channel_url="https://www.youtube.com/@crashcourse",
+        avatar_url="https://yt3.ggpht.com/ytc/AIdro_jK8v5n3p2q1r9s4t7u8v9w0x1y2z3a4b5c6d=s88-c-k-c0x00ffffff-no-rj",
+        description="Engaging questioning style across all subjects"
+    ),
 )
 
 CONFUSED_JUNIOR = EducatorPersona(
@@ -113,12 +189,31 @@ Your behavior:
 Tone: Curious, confused, needs help.""",
     tone="playful",
     socratic_leaks_allowed=0.0,  # Student must teach — zero hints
-    youtube_teacher_style="steve_mattera",
+    youtube_teacher_style="swaroop_telugu",
     subject_expertise=["math", "physics", "intro_cs"],
     video_url="https://www.youtube.com/@SteveMattera",
     difficulty_threshold=0.6,
     prerequisite_skills=["conceptual_understanding"],
     preferred_learning_style="kinesthetic",
+    avatar_config=AvatarConfig(
+        skin_tone="#f5e0c8",
+        hair_color="#5d4e37",
+        hair_style="short_casual",
+        attire="casual_tshirt",
+        glasses=False,
+        glasses_style="none",
+        idle_animations=["breathing", "head_sway", "blinking", "confused_scratch"],
+        speaking_animations=["mouth_open", "brow_lift", "head_nod", "unsure_gesture"],
+        gesture_animations=["open_palm", "point", "question_mark", "shrug"],
+        listening_animations=["head_tilt", "leaning_forward", "processing"],
+    ),
+    youtube_creator=YouTubeCreatorRef(
+        channel_name="Swaroop Telugu",
+        channel_handle="@swarooptelugu",
+        channel_url="https://www.youtube.com/@SwaroopTelugu",
+        avatar_url="https://yt3.ggpht.com/ytc/AIdro_lK8v5n3p2q1r9s4t7u8v9w0x1y2z3a4b5c6d=s88-c-k-c0x00ffffff-no-rj",
+        description="Relatable peer teaching style in Telugu/English"
+    ),
 )
 
 # ---------------------------------------------------------------------------

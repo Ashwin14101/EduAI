@@ -1,21 +1,21 @@
 ## Session Edits
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk ruff check --fix backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk ruff check backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -50` →  (2026-12-04 19:37)
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:36
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -50` →  (2026-12-04 19:35)
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:35
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:34
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:33
+- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 19:31
+- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 19:29
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/nice-but-i-see-encapsulated-lake.md` at 2026-12-04 19:26
+- **Installed** `/Users/kothaashwin/.platformio/penv/bin/python -m pip install edudata 2>&1 | tail -15` (2026-12-04 18:52)
+- **Installed** `rtk pip install edudata 2>&1 | tail -10` (2026-12-04 18:52)
+- **Installed** `rtk pip install edudata -q 2>&1 | tail -5` (2026-12-04 15:08)
 - **Tested** `rtk ruff check backend/ 2>&1 | head -50` →  (2026-12-04 15:05)
 - **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI && rtk pytest backend/tests/ -x -q --tb=short 2>` →  (2026-12-04 15:05)
 - **Edited** `backend/app/knowledge/act_generator.py` at 2026-12-04 15:04
 - **Edited** `backend/data/datasets/EDUCATIONAL_DATASETS.md` at 2026-12-04 15:03
 - **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:58
-- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:55
-- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:53
-- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 14:53
-- **Edited** `/tmp/test.py` at 2026-12-04 14:47
-- **Edited** `/tmp/x` at 2026-12-04 13:06
-- **Edited** `frontend/src/app/globals.css` at 2026-12-04 13:04
-- **Tested** `rtk make dev` →  (2026-12-04 12:59)
-- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-03 00:48
-- **Edited** `frontend/src/components/board/Floating3DVisualCards.tsx` at 2026-12-03 00:47
-- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:40
-- **Edited** `frontend/src/components/3d/VectorCalculus3DScene.tsx` at 2026-12-03 00:40
-- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:35
-- **Edited** `frontend/src/app/learn/page.tsx` at 2026-12-03 00:34
-- **Edited** `frontend/src/components/3d/ThreeDProvider.tsx` at 2026-12-03 00:33
-- **Edited** `frontend/src/app/page.tsx` at 2026-12-03 00:32

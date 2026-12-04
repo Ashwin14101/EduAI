@@ -170,7 +170,7 @@ Output Contract — return ONLY one valid JSON object (no markdown fences, no ex
   "summary": "1-sentence summary of what was written",
   "next_subtopic": "If in Continuous Lecture Mode, name the specific next deeper subtopic/derivation/application to teach right below on this same board (or empty string ONLY once the entire subject has been thoroughly covered from intuition through synthesis)"
 }
-- Produce `8 to 18` atomic progressive steps as needed to COMPLETE the explanation thoroughly in simple terms, keeping 1 line/formula (+ optional border/underline) or 1 diagram per step so voice and slow pen stay locked together continuously.
+- Choose as many progressive steps as genuinely needed for the topic, keeping 1–3 focused board calls per step so voice and pen stay in sync.
 - Escape every LaTeX backslash properly in JSON strings (e.g. "\\\\frac{...}{...}", "\\\\sum", "\\\\sqrt", "\\\\text{...}")."""
 
 
@@ -320,9 +320,11 @@ def _normalize_tool_call(raw: Any, existing_ids: set[str]) -> BoardToolCall | No
         x = _clamp(args_in.get("x"), 20, BOARD_W - 220, 72)
         y = _clamp(args_in.get("y"), 20, BOARD_H - 60, 128)
         max_allowed_w = min(1500.0, BOARD_W - x - 40.0)
+        raw_max_w = args_in.get("maxWidth")
+        wants_full_width = isinstance(raw_max_w, (int, float)) and float(raw_max_w) > 760 and x <= 200
         if x >= 820:
             max_allowed_w = min(max_allowed_w, max(240.0, 1525.0 - x))
-        elif y >= 210 and x <= 775:
+        elif y >= 210 and x <= 775 and not wants_full_width:
             max_allowed_w = min(max_allowed_w, max(240.0, 775.0 - x))
         args = {
             "text": txt,
