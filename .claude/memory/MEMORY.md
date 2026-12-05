@@ -1,4 +1,9 @@
 ## Session Edits
+- **Tested** `python3 /Users/kothaashwin/Documents/Class_Project/EduAI/backend/data/make_final_scanned_pdf.py` →  (2026-12-04 23:05)
+- **Edited** `backend/data/make_final_scanned_pdf.py` at 2026-12-04 23:05
+- **Edited** `frontend/src/components/avatar/TutorCharacter3D.tsx` at 2026-12-04 23:01
+- **Tested** `python3 /Users/kothaashwin/Documents/Class_Project/EduAI/backend/data/make_scanned_pdf.py` →  (2026-12-04 22:24)
+- **Edited** `backend/data/make_scanned_pdf.py` at 2026-12-04 21:07
 - **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -20` →  (2026-12-04 19:37)
 - **Tested** `rtk ruff check --fix backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
 - **Tested** `rtk ruff check backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
@@ -14,8 +19,3 @@
 - **Installed** `/Users/kothaashwin/.platformio/penv/bin/python -m pip install edudata 2>&1 | tail -15` (2026-12-04 18:52)
 - **Installed** `rtk pip install edudata 2>&1 | tail -10` (2026-12-04 18:52)
 - **Installed** `rtk pip install edudata -q 2>&1 | tail -5` (2026-12-04 15:08)
-- **Tested** `rtk ruff check backend/ 2>&1 | head -50` →  (2026-12-04 15:05)
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI && rtk pytest backend/tests/ -x -q --tb=short 2>` →  (2026-12-04 15:05)
-- **Edited** `backend/app/knowledge/act_generator.py` at 2026-12-04 15:04
-- **Edited** `backend/data/datasets/EDUCATIONAL_DATASETS.md` at 2026-12-04 15:03
-- **Edited** `backend/app/personas/registry.py` at 2026-12-04 14:58

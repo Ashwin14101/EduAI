@@ -19,6 +19,15 @@ export interface TutorCharacter3DProps {
   isListening: boolean;
   /** Kept for call-site compatibility; the character's look is fixed. */
   seed?: string;
+  /** Optional persona-driven avatar config (from backend EducatorPersona.avatar_config) */
+  avatarConfig?: {
+    skin_tone?: string;
+    hair_color?: string;
+    hair_style?: string;
+    attire?: string;
+    glasses?: boolean;
+    glasses_style?: string;
+  };
 }
 
 const COLORS = {
