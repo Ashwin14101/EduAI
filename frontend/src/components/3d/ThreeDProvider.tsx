@@ -47,8 +47,10 @@ export function ThreeDProvider({ children }: { children: ReactNode }) {
   const [scene, setScene] = useState<THREE.Scene | null>(null);
   const [camera, setCamera] = useState<THREE.PerspectiveCamera | null>(null);
   const [renderer, setRenderer] = useState<THREE.WebGLRenderer | null>(null);
-  const [clock] = useState(() => new THREE.Clock());
+  const clock: THREE.Clock | null = null;
   const [audioEnergy, setAudioEnergy] = useState(0);
+  const audioEnergyRef = useRef(0);
+  audioEnergyRef.current = audioEnergy;
   const [scrollY, setScrollY] = useState(0);
   const registrationsRef = useRef<Map<string, SceneRegistration>>(new Map());
   const animationIdRef = useRef<number>(0);
@@ -122,26 +124,17 @@ export function ThreeDProvider({ children }: { children: ReactNode }) {
     initializedRef.current = true;
 
     // Animation loop
-    let lastTime = performance.now();
+    const startTime = performance.now();
     const animate = () => {
       animationIdRef.current = requestAnimationFrame(animate);
-      const now = performance.now();
-      const delta = (now - lastTime) * 0.001;
-      lastTime = now;
-      const elapsed = clock.getElapsedTime();
+      const elapsed = (performance.now() - startTime) * 0.001;
+      const energy = audioEnergyRef.current;
 
       // Camera subtle movement
-      if (camera) {
-        camera.position.x = Math.sin(elapsed * 0.1) * 0.5;
-        camera.position.y = 2 + Math.sin(elapsed * 0.15) * 0.3;
-        camera.position.z = 8 + Math.cos(elapsed * 0.1) * 0.5;
-        camera.lookAt(0, 0, 0);
-      }
-
-      // Animate registered scenes
-      registrationsRef.current.forEach(({ cleanup }) => {
-        // Each registration handles its own animation
-      });
+      newCamera.position.x = Math.sin(elapsed * 0.1) * 0.5;
+      newCamera.position.y = 2 + Math.sin(elapsed * 0.15) * 0.3;
+      newCamera.position.z = 8 + Math.cos(elapsed * 0.1) * 0.5;
+      newCamera.lookAt(0, 0, 0);
 
       // Animate point light
       pointLight.position.set(
@@ -149,26 +142,22 @@ export function ThreeDProvider({ children }: { children: ReactNode }) {
         5 + Math.sin(elapsed * 0.5) * 3,
         Math.cos(elapsed * 0.7) * 8
       );
-      pointLight.intensity = 1 + audioEnergy * 2;
+      pointLight.intensity = 1 + energy * 2;
 
       // Rim lights pulse
-      rimLight1.intensity = 0.4 + audioEnergy * 0.4;
-      rimLight2.intensity = 0.4 + audioEnergy * 0.4;
+      rimLight1.intensity = 0.4 + energy * 0.4;
+      rimLight2.intensity = 0.4 + energy * 0.4;
 
-      if (renderer && scene && camera && renderer) {
-        renderer.render(scene, camera);
-      }
+      newRenderer.render(newScene, newCamera);
     };
 
     animate();
 
     // Resize handler
     const handleResize = () => {
-      if (camera && renderer) {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      }
+      newCamera.aspect = window.innerWidth / window.innerHeight;
+      newCamera.updateProjectionMatrix();
+      newRenderer.setSize(window.innerWidth, window.innerHeight);
     };
     window.addEventListener("resize", handleResize);
 
@@ -178,19 +167,10 @@ export function ThreeDProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
 
-    // Mouse move for parallax
-    let mouseX = 0, mouseY = 0;
-    const handleMouseMove = (e: MouseEvent) => {
-      mouseX = (e.clientX / window.innerWidth) * 2 - 1;
-      mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
-    };
-    window.addEventListener("mousemove", handleMouseMove);
-
     return () => {
       cancelAnimationFrame(animationIdRef.current);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("mousemove", handleMouseMove);
 
       // Cleanup all registrations
       registrationsRef.current.forEach(({ cleanup }) => cleanup());
@@ -201,16 +181,16 @@ export function ThreeDProvider({ children }: { children: ReactNode }) {
         if (obj instanceof THREE.Mesh) {
           obj.geometry.dispose();
           if (Array.isArray(obj.material)) {
-            obj.material.forEach(m => m.dispose());
+            obj.material.forEach((m) => m.dispose());
           } else {
             obj.material.dispose();
           }
         }
       });
-      renderer?.dispose();
+      newRenderer.dispose();
       initializedRef.current = false;
     };
-  }, [audioEnergy]);
+  }, []);
 
   const registerScene = (name: string, setupFn: (scene: THREE.Scene) => () => void) => {
     if (scene) {

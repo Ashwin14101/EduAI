@@ -253,14 +253,14 @@ export default function RoadmapsPage() {
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <Link
-                  href={`/?q=${encodeURIComponent(`Teach me ${selectedSkill.name} clearly line by line`)}&lecture=1`}
+                  href={`/learn?q=${encodeURIComponent(`Teach me ${selectedSkill.name} clearly line by line`)}&lecture=1`}
                   className="btn btn-primary"
                   style={{ justifyContent: "center", borderRadius: "10px" }}
                 >
                   <Play size={14} /> Start Guided Lesson
                 </Link>
                 <Link
-                  href={`/?q=${encodeURIComponent(`Explain ${selectedSkill.name} visually`)}`}
+                  href={`/learn?q=${encodeURIComponent(`Explain ${selectedSkill.name} visually`)}`}
                   className="btn"
                   style={{ justifyContent: "center", borderRadius: "10px" }}
                 >

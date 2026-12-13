@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense, lazy } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Target } from "lucide-react";
@@ -47,30 +47,52 @@ function greeting(): string {
 
 // 3D Home Scene Component
 function Home3DScene() {
-  const { scene, audioEnergy, scrollY } = useThreeD();
+  const { scene, audioEnergy } = useThreeD();
   const initializedRef = useRef(false);
   const formulaMeshesRef = useRef<THREE.Mesh[]>([]);
+  const texturesRef = useRef<THREE.Texture[]>([]);
   const centerMeshRef = useRef<THREE.Mesh | null>(null);
   const particlesRef = useRef<THREE.Points | null>(null);
+  const audioEnergyRef = useRef(audioEnergy);
+  audioEnergyRef.current = audioEnergy;
 
   useEffect(() => {
     if (!scene || initializedRef.current) return;
 
-    // Create floating math formula meshes
+    // Create floating math formula cards with real CanvasTexture glyphs
     const createFormulaMesh = (formula: string, position: THREE.Vector3, color: number) => {
-      const geometry = new THREE.BoxGeometry(2, 0.5, 0.1);
-      const material = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.5,
-        metalness: 0.3,
-        roughness: 0.4,
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 144;
+      const ctx = canvas.getContext("2d");
+      const hex = `#${color.toString(16).padStart(6, "0")}`;
+      if (ctx) {
+        ctx.fillStyle = "rgba(11, 14, 23, 0.72)";
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(6, 6, 500, 132, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = "600 38px 'JetBrains Mono', monospace";
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(formula, 256, 74);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      texturesRef.current.push(tex);
+      const geometry = new THREE.PlaneGeometry(2.3, 0.65);
+      const material = new THREE.MeshBasicMaterial({
+        map: tex,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.34,
+        depthWrite: false,
+        side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.copy(position);
-      mesh.userData = { formula, baseY: position.y, baseEmissive: 0.5 };
+      mesh.userData = { formula, baseY: position.y, baseEmissive: 0.34 };
       scene.add(mesh);
       formulaMeshesRef.current.push(mesh);
       return mesh;
@@ -201,13 +223,10 @@ function Home3DScene() {
       }
 
       // Audio-reactive pulse
-      const pulse = 1 + audioEnergy * 0.3;
+      const pulse = 1 + audioEnergyRef.current * 0.3;
 
       formulaMeshesRef.current.forEach((mesh) => {
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat.emissiveIntensity !== undefined) {
-          mat.emissiveIntensity = (mesh.userData.baseEmissive || 0.5) * pulse;
-        }
+        mesh.lookAt(0, 1.5, 8);
       });
 
       if (centerMeshRef.current) {
@@ -252,15 +271,14 @@ function Home3DScene() {
         particlesRef.current = null;
       }
 
+      texturesRef.current.forEach((t) => t.dispose());
+      texturesRef.current = [];
       initializedRef.current = false;
     };
-  }, [scene, audioEnergy, scrollY]);
+  }, [scene]);
 
   return null;
 }
-
-// Lazy load the 3D scene for performance
-const LazyHome3DScene = lazy(() => import("./page").then(mod => ({ default: mod.Home3DScene })));
 
 export default function HomePage() {
   const router = useRouter();

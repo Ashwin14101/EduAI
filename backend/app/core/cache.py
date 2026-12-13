@@ -68,6 +68,10 @@ class CacheLayer:
         """Retrieve a cached ConceptPack, or None if missing."""
         return await self.get_json(PACK_KEY.format(pack_id=pack_id))
 
+    def clear(self) -> None:
+        """Clear in-process Tier 0 L0 cache dictionary."""
+        self._l0_memory.clear()
+
 
 # Singleton — imported by other modules; import never fails
 cache = CacheLayer()

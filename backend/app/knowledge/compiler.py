@@ -8,11 +8,13 @@ in PostgreSQL + Tier 0 cache, and supports fast <40ms chunk search with page cit
 from __future__ import annotations
 
 import datetime
+import hashlib
 import io
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 from pypdf import PdfReader
 from sqlalchemy import delete, select
@@ -256,11 +258,12 @@ async def generate_embeddings(texts: list[str]) -> list[list[float]]:
         import httpx
 
         from backend.app.core.config import settings
+        from backend.app.core.llm_client import resolve_omniroute_api_key
 
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.post(
-                f"{settings.omnioroute_base_url}/embeddings",
-                headers={"Authorization": f"Bearer {settings.omnioroute_api_key}"},
+                f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/embeddings",
+                headers={"Authorization": f"Bearer {resolve_omniroute_api_key()}"},
                 json={"input": texts, "model": "text-embedding-3-small"},
             )
             resp.raise_for_status()
@@ -292,6 +295,23 @@ def extract_chunks_from_bytes(filename: str, content: bytes) -> list[dict[str, A
                     "text": cleaned,
                 }
             )
+    elif ext in {".docx", ".pptx"}:
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            xml_names = (
+                ["word/document.xml"]
+                if ext == ".docx"
+                else sorted(n for n in zf.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
+            )
+            for idx, name in enumerate(xml_names, start=1):
+                if name not in zf.namelist():
+                    continue
+                root = ET.fromstring(zf.read(name))
+                texts = [el.text.strip() for el in root.iter() if el.text and el.text.strip()]
+                cleaned = _clean_text(" ".join(texts))
+                if not cleaned:
+                    continue
+                heading = texts[0][:90] if texts else f"Section {idx}"
+                chunks.append({"chunk_id": f"p{idx}", "page": idx, "heading": heading, "text": cleaned})
     else:
         decoded = content.decode("utf-8", errors="replace")
         sections = re.split(r"(?m)^(#{1,3}\s+.+)$", decoded)
@@ -371,7 +391,8 @@ async def compile_uploaded_material(
 
     skills = build_acyclic_skills_from_chunks(chunks)
     dag_check = validate_dag(skills)
-    pack_id = f"byo_{Path(filename).stem.lower()[:24]}_{uuid4().hex[:6]}"
+    content_hash = hashlib.sha256(content).hexdigest()[:8]
+    pack_id = f"byo_{Path(filename).stem.lower()[:24]}_{content_hash}"
     resolved_title = title or Path(filename).stem.replace("_", " ").replace("-", " ").title()
     now = datetime.datetime.now(datetime.timezone.utc)
 
@@ -418,8 +439,9 @@ async def compile_uploaded_material(
 
     try:
         async with async_session_factory() as session:
-            # Delete existing chunks for this pack (idempotent)
+            # Delete existing chunks & record for this pack (idempotent)
             await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+            await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id == pack_id))
 
             # Insert pack record
             session.add(
@@ -646,7 +668,7 @@ async def delete_all_packs() -> dict[str, Any]:
             await session.execute(delete(ConceptPackChunk))
             # Delete all pack records
             result = await session.execute(delete(ConceptPackRecord))
-            deleted_count = result.rowcount or 0
+            deleted_count = int(getattr(result, "rowcount", 0) or 0)
             await session.commit()
     except (SQLAlchemyError, OSError, RuntimeError):
         pass  # In-memory packs already cleared

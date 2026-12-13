@@ -251,23 +251,27 @@ def sanitize_chalk_svg(raw: str) -> str:
     return svg.strip()
 
 
+_DEAD_MODELS = frozenset({"antigravity/gemini-3.8-flash-low", "auto/best-fast"})
+
+
 def _select_chat_candidates(model: str | None = None) -> tuple[list[str], list[str]]:
     """Return (active_candidates_ranked, all_unique_candidates) avoiding stalled models."""
+    effective_model = None if model in _DEAD_MODELS else model
     orig_candidates = (
-        [model]
-        if model
+        [effective_model]
+        if effective_model
         else [
             c
             for c in dict.fromkeys(
                 [
                     settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
+                    "omni-channel-combo",
                     "antigravity/gemini-3.5-flash-lite",
                     "antigravity/gemini-3.1-flash-lite",
-                    "omni-channel-combo",
                     settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
                 ]
             )
-            if c and c != "antigravity/gemini-3.8-flash-low"
+            if c and c not in _DEAD_MODELS
         ]
     )
     healthy = [m for m in orig_candidates if not _is_circuit_open(m)] or orig_candidates[:1]

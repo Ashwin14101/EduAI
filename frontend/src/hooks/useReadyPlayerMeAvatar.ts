@@ -124,7 +124,8 @@ export function useReadyPlayerMeAvatar(options: ReadyPlayerMeAvatarOptions) {
     } catch (error) {
       options.onError?.(error instanceof Error ? error : new Error(String(error)));
     }
-  }, [options.glbUrl, options]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.glbUrl]);
 
   const playViseme = useCallback((viseme: AvatarViseme) => {
     if (!avatarRef.current || !isLoaded) return;

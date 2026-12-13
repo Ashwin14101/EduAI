@@ -872,16 +872,16 @@ def _generate_doubt_board_strokes(lines: list[LineAnnotation], step_label: str) 
     return strokes
 
 
-def _generate_handwriting_points(text: str, line_number: int) -> list[dict]:
+def _generate_handwriting_points(text: str, line_number: float) -> list[dict]:
     """Generate realistic handwriting points for text rendering on Excalidraw."""
     points = []
-    x_start = 50
-    y_base = 100 + line_number * 60
-    char_width = 12
-    char_height = 20
+    x_start = 50.0
+    y_base = 100.0 + line_number * 60.0
+    char_width = 12.0
+    char_height = 20.0
 
-    x = x_start
-    y = y_base
+    x: float = x_start
+    y: float = y_base
     t = 0
 
     for char in text:
@@ -960,19 +960,20 @@ async def stream_live_board_strokes(
     steps_to_stream = beat.board_steps
     if not steps_to_stream and beat.line_by_line:
         # Fallback: convert line_by_line into board_steps
-        fallback_ops = []
-        for idx, line in enumerate(beat.line_by_line):
-            fallback_ops.append({
-                "op": "write",
-                "id": f"fb_w_{idx}",
-                "x": 100,
-                "y": 120 + idx * 70,
-                "text": line.content,
-                "latex": line.board_latex,
-                "size": 28,
-                "color": "#ffb700",
-            })
-        steps_to_stream = [BoardStep(step_number=1, narration=beat.narration_script, ops=[BoardOp(**op) for op in fallback_ops])]
+        fallback_ops: list[BoardOp] = [
+            BoardOp(
+                op="write",
+                id=f"fb_w_{idx}",
+                x=100.0,
+                y=120.0 + idx * 70.0,
+                text=line.content,
+                latex=line.board_latex,
+                size=28.0,
+                color="#ffb700",
+            )
+            for idx, line in enumerate(beat.line_by_line)
+        ]
+        steps_to_stream = [BoardStep(step_number=1, narration=beat.narration_script, ops=fallback_ops)]
 
     for step in steps_to_stream:
         step_dict = step.model_dump()

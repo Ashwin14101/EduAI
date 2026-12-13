@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from sqlalchemy import Table
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.api import router as api_router
@@ -43,9 +44,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         pass
     try:
         # Mentor tables avoid pgvector, so create them even if other tables cannot be created.
+        core_tables = [
+            t for t in (*MENTOR_TABLES, *AUTH_TABLES) if isinstance(t, Table)
+        ]
         async with engine.begin() as conn:
             await conn.run_sync(
-                lambda sync_conn: Base.metadata.create_all(sync_conn, tables=[*MENTOR_TABLES, *AUTH_TABLES])
+                lambda sync_conn: Base.metadata.create_all(sync_conn, tables=core_tables)
             )
     except (SQLAlchemyError, OSError):
         pass

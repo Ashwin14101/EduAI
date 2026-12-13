@@ -165,14 +165,22 @@ function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () 
   );
 }
 
-export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: string } = {}) {
+export function OneNoteTutorWorkspace({
+  initialPrompt = "",
+  initialPackId = "",
+  initialLecture = false,
+}: {
+  initialPrompt?: string;
+  initialPackId?: string;
+  initialLecture?: boolean;
+} = {}) {
   const agent = useBoardAgent();
 
   const [prompt, setPrompt] = useState(initialPrompt);
   const [followUp, setFollowUp] = useState("");
   const [level, setLevel] = useState<ExplainLevel>("beginner");
   const [packs, setPacks] = useState<PackSummary[]>([]);
-  const [activePackId, setActivePackId] = useState<string>("");
+  const [activePackId, setActivePackId] = useState<string>(initialPackId);
   const [pages, setPages] = useState<OneNotePage[]>([{ title: "Live Notebook" }]);
   const [selectedPage, setSelectedPage] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -212,23 +220,35 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const autoLaunchedRef = useRef<string>("");
 
-  // Auto-run initial ?q= question once OneNoteBoard registers window.eduBoard (StrictMode safe)
+  // Auto-run initial ?q= question (or ?lecture=1 continuous lecture) once OneNoteBoard registers window.eduBoard
   useEffect(() => {
     const clean = initialPrompt.trim();
-    if (clean.length < 2 || autoLaunchedRef.current === clean) return;
+    const resolvedPack = initialPackId || activePackId || null;
+    const launchKey = `${clean}::${resolvedPack ?? ""}::${initialLecture ? "1" : "0"}`;
+    if (clean.length < 2 || autoLaunchedRef.current === launchKey) return;
     setPrompt(clean);
+    if (initialPackId) setActivePackId(initialPackId);
     const tid = window.setTimeout(() => {
-      if (autoLaunchedRef.current === clean) return;
-      autoLaunchedRef.current = clean;
-      void agent.askAgent(clean, {
-        pageIndex: selectedPage,
-        level,
-        activePackId: activePackId || null,
-      });
+      if (autoLaunchedRef.current === launchKey) return;
+      autoLaunchedRef.current = launchKey;
+      if (initialLecture) {
+        void agent.startContinuousLecture({
+          topic: clean,
+          pageIndex: selectedPage,
+          level,
+          activePackId: resolvedPack,
+        });
+      } else {
+        void agent.askAgent(clean, {
+          pageIndex: selectedPage,
+          level,
+          activePackId: resolvedPack,
+        });
+      }
     }, 120);
     return () => window.clearTimeout(tid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPrompt]);
+  }, [initialPrompt, initialPackId, initialLecture]);
 
   // Unlock reusable HTMLAudio playback on first pointer interaction anywhere in the workspace
   useEffect(() => {
@@ -346,12 +366,9 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
   };
 
   const handleAddPage = () => {
-    setPages((prev) => {
-      const nextNum = prev.length + 1;
-      const next = [...prev, { title: `Sheet ${nextNum}` }];
-      setSelectedPage(next.length - 1);
-      return next;
-    });
+    const nextIndex = pages.length;
+    setPages((prev) => [...prev, { title: `Sheet ${prev.length + 1}` }]);
+    setSelectedPage(nextIndex);
   };
 
   const cycleSpeed = () => {
@@ -504,33 +521,59 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
             : { position: "relative", display: "flex", gap: "12px", alignItems: "stretch" }
         }
       >
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-pressed={immersive}
-          title={immersive ? "Leave full screen (Esc)" : "Full screen for the board and the tutor"}
-          style={{
-            position: "absolute",
-            right: "14px",
-            bottom: "14px",
-            zIndex: 5,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "7px 12px",
-            borderRadius: "8px",
-            background: "rgba(15, 18, 28, 0.92)",
-            border: "1px solid rgba(255,255,255,0.18)",
-            color: "#e2e8f0",
-            fontSize: "0.8rem",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          {immersive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          {immersive ? "Exit full screen" : "Full screen"}
-        </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
+          {!showSidebar ? (
+            <button
+              type="button"
+              onClick={() => setShowSidebar(true)}
+              title="Show Ashwin Tutor panel"
+              style={{
+                position: "absolute",
+                right: "14px",
+                top: "54px",
+                zIndex: 5,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "6px 11px",
+                borderRadius: "8px",
+                background: "rgba(15, 18, 28, 0.92)",
+                border: "1px solid rgba(255,255,255,0.18)",
+                color: "#5eead4",
+                fontSize: "0.78rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Show Tutor
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-pressed={immersive}
+            title={immersive ? "Leave full screen (Esc)" : "Full screen for the board and the tutor"}
+            style={{
+              position: "absolute",
+              right: "14px",
+              bottom: "14px",
+              zIndex: 5,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "7px 12px",
+              borderRadius: "8px",
+              background: "rgba(15, 18, 28, 0.92)",
+              border: "1px solid rgba(255,255,255,0.18)",
+              color: "#e2e8f0",
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            {immersive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            {immersive ? "Exit full screen" : "Full screen"}
+          </button>
           <OneNoteBoard
             pages={pages}
             selected={selectedPage}
@@ -590,7 +633,7 @@ export function OneNoteTutorWorkspace({ initialPrompt = "" }: { initialPrompt?: 
                 <div
                   style={{
                     position: "absolute",
-                    top: "8px",
+                    bottom: "8px",
                     left: "8px",
                     display: "inline-flex",
                     alignItems: "center",

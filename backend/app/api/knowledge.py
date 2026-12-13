@@ -439,7 +439,7 @@ async def stream_board_steps_from_pack(
     Emits each step with its narration + board ops incrementally,
     allowing real-time rendering on the frontend without hardcoding.
     """
-    from backend.app.api.websocket import manager
+    from backend.app.api.ws_router import manager
 
     pack = await get_pack_by_id(pack_id)
     if pack is None:
@@ -467,7 +467,7 @@ async def stream_board_steps_from_pack(
                     "ops": step.get("ops", []),
                     "pack_id": pack_id,
                 },
-                turn_epoch=0,
+                epoch=0,
             )
 
             # Sleep between steps for progressive rendering
@@ -479,7 +479,7 @@ async def stream_board_steps_from_pack(
             session_key,
             "board_steps_complete",
             {"pack_id": pack_id, "total_steps": len(board_steps)},
-            turn_epoch=0,
+            epoch=0,
         )
 
     # Fire async emission in background

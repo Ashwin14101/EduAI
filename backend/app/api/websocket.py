@@ -70,6 +70,10 @@ class ConnectionManager:
         """Return current turn_epoch for a stream key."""
         return self.turn_epochs.get(student_id, 0)
 
+    async def is_connected(self, student_id: str) -> bool:
+        """Return True if at least one active WebSocket exists for student_id."""
+        return bool(self.active_connections.get(student_id))
+
     def bump_epoch(self, student_id: str) -> int:
         """Increment turn epoch to invalidate older streaming threads (fencing)."""
         current = self.turn_epochs.get(student_id, 0)

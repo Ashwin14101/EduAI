@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { MentorHeader } from "@/components/mentor/MentorUi";
 import {
+  getApiBaseUrl,
   ingestMaterialFile,
   IngestedPackResult,
   listMaterials,
@@ -97,7 +98,7 @@ export default function MaterialsPage() {
     }
     try {
       // Call DELETE endpoint to clear all material packs
-      const response = await fetch("/api/v1/materials/clear", { method: "DELETE" });
+      const response = await fetch(`${getApiBaseUrl()}/api/v1/knowledge/materials/clear`, { method: "DELETE" });
       if (response.ok) {
         setPacks([]);
         setActivePackId("");
@@ -247,18 +248,18 @@ export default function MaterialsPage() {
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <Link
-                  href={`/explain?q=${encodeURIComponent(`Explain ${compiledResult.title} on the OneNote board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the OneNote board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
                   className="btn btn-primary"
                   style={{ borderRadius: "999px" }}
                 >
                   Write on OneNote AI <ArrowRight size={14} />
                 </Link>
                 <Link
-                  href={`/?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(compiledResult.title)}&pack=${encodeURIComponent(compiledResult.pack_id)}&lecture=1`}
                   className="btn btn-teal"
                   style={{ borderRadius: "999px" }}
                 >
-                  Explain on Whiteboard <ArrowRight size={14} />
+                  Start Full Lecture <ArrowRight size={14} />
                 </Link>
               </div>
             </div>
@@ -316,25 +317,18 @@ export default function MaterialsPage() {
                 {activePackId && (
                   <>
                     <Link
-                      href={`/?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&lecture=1`}
+                      href={`/learn?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&lecture=1`}
                       className="btn btn-primary"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
                       <Play size={13} /> Full Lesson
                     </Link>
                     <Link
-                      href={`/explain?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the OneNote board`)}&pack=${encodeURIComponent(activePackId)}`}
-                      className="btn"
-                      style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", borderColor: "rgba(0, 212, 184, 0.35)" }}
-                    >
-                      Write on OneNote AI <ArrowRight size={13} />
-                    </Link>
-                    <Link
-                      href={`/?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
+                      href={`/learn?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the OneNote board`)}&pack=${encodeURIComponent(activePackId)}`}
                       className="btn btn-teal"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
-                      Explain on Whiteboard <ArrowRight size={13} />
+                      Write on Board <ArrowRight size={13} />
                     </Link>
                   </>
                 )}
