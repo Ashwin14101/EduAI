@@ -12,6 +12,8 @@ Design principles:
 """
 
 import os
+from dataclasses import dataclass, field
+from enum import Enum
 from typing import Dict
 
 from fastapi import Request
@@ -83,10 +85,9 @@ async def feature_flags_middleware(request: Request, call_next):
         if request.state.flags["dev_enabled"]:
             return {...}
     """
-    flags = get_all_flags()
-    response = await call_next(request)
-    response.state.flags = flags  # type: ignore[attr-defined]
-    return response
+    current_flags = get_all_flags()
+    request.state.flags = current_flags
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -143,3 +144,72 @@ async def flags_endpoint(request: Request):
 # ---------------------------------------------------------------------------
 
 flags = get_all_flags()
+
+
+class FeatureFlag(str, Enum):
+    """Typed feature flags across development, staging, and production."""
+
+    STREAKS = "streaks"
+    MASTERY_BADGES = "mastery_badges"
+    REDIS_CACHING = "redis_caching"
+    ADAPTIVE_EXPLANATIONS = "adaptive_explanations"
+    HINGLISH_MODE = "hinglish_mode"
+    COMMERCIAL_BILLING = "commercial_billing"
+
+
+DEFAULT_FLAGS: dict[str, set[FeatureFlag]] = {
+    "development": {
+        FeatureFlag.STREAKS,
+        FeatureFlag.MASTERY_BADGES,
+        FeatureFlag.REDIS_CACHING,
+        FeatureFlag.ADAPTIVE_EXPLANATIONS,
+        FeatureFlag.HINGLISH_MODE,
+    },
+    "staging": {
+        FeatureFlag.STREAKS,
+        FeatureFlag.MASTERY_BADGES,
+        FeatureFlag.REDIS_CACHING,
+        FeatureFlag.ADAPTIVE_EXPLANATIONS,
+        FeatureFlag.HINGLISH_MODE,
+    },
+    "production": set(FeatureFlag),
+}
+
+
+@dataclass
+class FlagsConfig:
+    """Mutable environment-scoped feature flag container."""
+
+    environment: str = "development"
+    enabled_flags: set[FeatureFlag] | None = field(default=None)
+
+    def __post_init__(self) -> None:
+        if self.enabled_flags is None:
+            self.enabled_flags = set(DEFAULT_FLAGS.get(self.environment, set()))
+        else:
+            self.enabled_flags = set(self.enabled_flags)
+
+    def is_enabled(self, flag: FeatureFlag) -> bool:
+        return bool(self.enabled_flags and flag in self.enabled_flags)
+
+    def enable(self, flag: FeatureFlag) -> None:
+        if self.enabled_flags is not None:
+            self.enabled_flags.add(flag)
+
+    def disable(self, flag: FeatureFlag) -> None:
+        if self.enabled_flags is not None:
+            self.enabled_flags.discard(flag)
+
+    def get_all_flags(self) -> dict[str, bool]:
+        return {f.value: self.is_enabled(f) for f in FeatureFlag}
+
+
+_DEFAULT_CONFIG = FlagsConfig(environment=os.getenv("ENVIRONMENT", "development"))
+
+
+def get_flags_config() -> FlagsConfig:
+    return _DEFAULT_CONFIG
+
+
+def is_feature_enabled(flag: FeatureFlag) -> bool:
+    return get_flags_config().is_enabled(flag)

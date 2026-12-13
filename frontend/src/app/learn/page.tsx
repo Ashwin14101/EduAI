@@ -1,25 +1,33 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { OneNoteTutorWorkspace } from "@/components/onenote/OneNoteTutorWorkspace";
 
-interface LaunchParams {
-  question: string;
-  lecture: boolean;
+function LearnContent() {
+  const searchParams = useSearchParams();
+  const question = searchParams.get("q") ?? "";
+  const packId = searchParams.get("pack") ?? "";
+  // Accept both lecture spellings: ?mode=lecture (home page, materials) and ?lecture=1 (roadmaps, interviews).
+  const isLecture = searchParams.get("mode") === "lecture" || searchParams.get("lecture") === "1";
+
+  return (
+    <div style={{ position: "relative", zIndex: 10 }}>
+      <OneNoteTutorWorkspace
+        key={`${question}::${packId}::${isLecture ? "1" : "0"}`}
+        initialPrompt={question}
+        initialPackId={packId}
+        initialLecture={isLecture}
+      />
+    </div>
+  );
 }
 
-/**
- * Learn: the board where the AI teacher writes.
- * ?q= carries a question from the home page or top bar. ?mode=lecture starts the hands-free lecture at once.
- */
+/** Learn: the board where the AI teacher writes. A question from the home page or top bar arrives as ?q=. */
 export default function LearnPage() {
-  const [launch, setLaunch] = useState<LaunchParams | null>(null);
-
-  useEffect(() => {
-    const sp = new URLSearchParams(window.location.search);
-    setLaunch({ question: sp.get("q") ?? "", lecture: sp.get("mode") === "lecture" });
-  }, []);
-
-  if (launch === null) return null;
-  return <OneNoteTutorWorkspace key={launch.question} initialPrompt={launch.question} autoLecture={launch.lecture} />;
+  return (
+    <Suspense fallback={null}>
+      <LearnContent />
+    </Suspense>
+  );
 }

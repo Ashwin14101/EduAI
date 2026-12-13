@@ -5,6 +5,7 @@ Best-effort: Redis health check is optional — if aioredis/cache not available,
 the app degrades gracefully by skipping Redis-dependent operations.
 """
 
+import os
 import sys
 from collections.abc import AsyncIterator
 from typing import Any
@@ -24,7 +25,7 @@ from backend.app.core.config import settings
 # Async engine: PostgreSQL + asyncpg (NullPool under pytest avoids cross-loop Future errors)
 _engine_kwargs: dict[str, Any] = {
     "pool_pre_ping": True,
-    "echo": settings.DEBUG,
+    "echo": os.getenv("SQLALCHEMY_ECHO", "0") == "1",
 }
 if "pytest" in sys.modules:
     _engine_kwargs["poolclass"] = NullPool

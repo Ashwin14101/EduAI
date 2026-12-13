@@ -22,7 +22,13 @@ class SpeakRequest(BaseModel):
 
 def _synthetic_word_cues(text: str) -> list[dict[str, Any]]:
     words = text.split()
-    return [{"word": w, "offset_ms": i * 320} for i, w in enumerate(words)]
+    cues: list[dict[str, Any]] = []
+    elapsed = 0.0
+    for w in words:
+        dur = float(max(140, min(680, len(w) * 58)))
+        cues.append({"word": w, "offset_ms": round(elapsed, 1), "duration_ms": dur})
+        elapsed += dur + 45.0
+    return cues
 
 
 @router.post("/speak")
@@ -34,7 +40,12 @@ async def synthesize_speech(body: SpeakRequest) -> dict[str, Any]:
     try:
         import edge_tts
 
-        communicate = edge_tts.Communicate(body.text, voice=body.voice, rate=body.rate)
+        communicate = edge_tts.Communicate(
+            body.text,
+            voice=body.voice,
+            rate=body.rate,
+            boundary="WordBoundary",
+        )
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 audio_chunks.append(chunk["data"])
@@ -43,6 +54,7 @@ async def synthesize_speech(body: SpeakRequest) -> dict[str, Any]:
                     {
                         "word": str(chunk.get("text", "")),
                         "offset_ms": round(int(chunk.get("offset", 0)) / 10000, 1),
+                        "duration_ms": round(int(chunk.get("duration", 0)) / 10000, 1),
                     }
                 )
         if audio_chunks:

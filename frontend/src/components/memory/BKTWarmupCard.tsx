@@ -25,58 +25,95 @@ export function BKTWarmupCard({ recap, onDismiss }: BKTWarmupCardProps) {
   const needsReview = maxDelta > 0.1; // amber threshold
 
   return (
-    <div className="rounded-2xl border border-amber-400/30 bg-amber-50/10 p-4 text-sm shadow-lg">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-amber-400" />
-          <span className="font-semibold text-amber-100">Knowledge Refresh</span>
+    <div
+      className="card"
+      style={{
+        padding: "1rem 1.15rem",
+        borderRadius: "16px",
+        border: "1px solid rgba(245, 158, 11, 0.32)",
+        background: "rgba(245, 158, 11, 0.08)",
+        fontSize: "0.86rem",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <Clock size={16} color="#ffb700" />
+          <span style={{ fontWeight: 600, color: "#fef3c7" }}>Knowledge Refresh</span>
         </div>
         {onDismiss && (
           <button
+            type="button"
             onClick={onDismiss}
-            className="rounded-md px-2 py-1 text-xs text-amber-300/70 hover:bg-amber-400/10 hover:text-amber-200"
+            style={{ background: "transparent", border: "none", color: "#fcd34d", cursor: "pointer", padding: "2px 6px" }}
           >
             ✕
           </button>
         )}
       </div>
 
-      {/* Message */}
-      <p className="mt-2 text-xs leading-relaxed text-amber-200/80">{recap.warmup_message}</p>
+      <p style={{ marginTop: "8px", fontSize: "0.8rem", lineHeight: 1.5, color: "rgba(254, 243, 199, 0.85)" }}>
+        {recap.warmup_message}
+      </p>
 
-      {/* Time away */}
-      <div className="mt-2 flex items-center gap-2 rounded-lg bg-black/20 px-3 py-2">
-        <Flame className="h-3.5 w-3.5 text-amber-400" />
-        <span className="text-xs text-amber-100/90">
+      <div
+        style={{
+          marginTop: "8px",
+          display: "flex",
+          alignItems: "center",
+          gap: "8px",
+          borderRadius: "8px",
+          background: "rgba(0,0,0,0.25)",
+          padding: "7px 11px",
+        }}
+      >
+        <Flame size={14} color="#ffb700" />
+        <span style={{ fontSize: "0.78rem", color: "#fef3c7" }}>
           Time away: <strong>{recap.elapsed_hours} hours</strong>
         </span>
       </div>
 
-      {/* Expandable decay list */}
       <button
+        type="button"
         onClick={() => setExpanded((s) => !s)}
-        className="mt-2 flex w-full items-center justify-between rounded-lg px-2 py-1 text-xs text-amber-200/70 hover:bg-amber-400/5"
+        style={{
+          marginTop: "8px",
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          background: "transparent",
+          border: "none",
+          color: "rgba(253, 230, 138, 0.8)",
+          fontSize: "0.76rem",
+          padding: "4px 2px",
+          cursor: "pointer",
+        }}
       >
         <span>{expanded ? "Hide details" : `Show ${entries.length} skill change${entries.length === 1 ? "" : "s"}`}</span>
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+        <ChevronDown size={14} style={{ transform: expanded ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
       </button>
 
       {expanded && (
-        <ul className="mt-1 space-y-1">
+        <ul style={{ listStyle: "none", marginTop: "6px", display: "flex", flexDirection: "column", gap: "5px" }}>
           {entries.map(([skill, e]) => (
             <li
               key={skill}
-              className="flex items-center justify-between rounded-md bg-black/20 px-3 py-1.5 text-xs"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                borderRadius: "7px",
+                background: "rgba(0,0,0,0.25)",
+                padding: "6px 10px",
+                fontSize: "0.76rem",
+              }}
             >
-              <span className="font-mono text-amber-100">{skill}</span>
-              <span className="flex items-center gap-2">
-                <span className="text-amber-200/60">{e.previous_mastery.toFixed(2)}</span>
-                <span className="text-amber-400">→</span>
-                <span className={e.delta < 0 ? "text-red-300" : "text-emerald-300"}>
-                  {e.current_mastery.toFixed(2)}
-                </span>
-                <span className={`text-[10px] ${e.delta < 0 ? "text-red-400/70" : "text-emerald-400/70"}`}>
+              <span style={{ fontFamily: "var(--font-mono)", color: "#fef3c7" }}>{skill}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <span style={{ color: "rgba(253, 230, 138, 0.65)" }}>{e.previous_mastery.toFixed(2)}</span>
+                <span style={{ color: "#ffb700" }}>→</span>
+                <span style={{ color: e.delta < 0 ? "#fca5a5" : "#6ee7b7" }}>{e.current_mastery.toFixed(2)}</span>
+                <span style={{ fontSize: "0.68rem", color: e.delta < 0 ? "#f87171" : "#34d399" }}>
                   ({e.delta >= 0 ? "+" : ""}{e.delta.toFixed(3)})
                 </span>
               </span>
@@ -85,16 +122,15 @@ export function BKTWarmupCard({ recap, onDismiss }: BKTWarmupCardProps) {
         </ul>
       )}
 
-      {/* Footer actions */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div style={{ marginTop: "10px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
         {needsReview && reviewSkills.length > 0 ? (
-          <button className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400">
-            <RefreshCw className="h-3.5 w-3.5" />
+          <button type="button" className="btn btn-primary" style={{ padding: "6px 12px", fontSize: "0.76rem", borderRadius: "8px" }}>
+            <RefreshCw size={13} />
             Review {reviewSkills.join(", ")}
           </button>
         ) : (
-          <span className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
+          <span className="badge badge-teal" style={{ padding: "5px 10px", fontSize: "0.75rem" }}>
+            <CheckCircle2 size={13} />
             Mastery is solid — no review needed
           </span>
         )}

@@ -85,7 +85,6 @@ def run_jailed_python(
         "    resource.setrlimit(resource.RLIMIT_CPU, (2, 2))\n"
         "except Exception:\n"
         "    pass\n"
-        f"exec(compile({json.dumps(code)}, '<eduai_sandbox>', 'exec'), {{'__builtins__': {{'print': print, 'range': range, 'len': len, 'sum': sum, 'min': min, 'max': max, 'abs': abs, 'round': round, 'enumerate': enumerate, 'zip': zip, 'list': list, 'dict': dict, 'float': float, 'int': int, 'str': str, 'bool': bool, '__import__': __import__}}}})\n"
         f"_ALLOWED = set({allowed_literal})\n"
         "_orig_import = __import__\n"
         "def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):\n"

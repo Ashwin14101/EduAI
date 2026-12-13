@@ -253,7 +253,7 @@ export default function RoadmapsPage() {
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <Link
-                  href={`/learn?q=${encodeURIComponent(`Teach me ${selectedSkill.name} clearly line by line`)}&mode=lecture`}
+                  href={`/learn?q=${encodeURIComponent(`Teach me ${selectedSkill.name} clearly line by line`)}&lecture=1`}
                   className="btn btn-primary"
                   style={{ justifyContent: "center", borderRadius: "10px" }}
                 >

@@ -162,10 +162,10 @@ def _parse_figure(value: Any) -> FigureOut | None:
             return FigureOut(kind="triangle", points=pts, labels=_short_labels(value.get("labels"), 3), sides=_short_labels(value.get("sides"), 3))
         if kind == "circle":
             cx, cy = value.get("center", [0, 0])
-            raw_radius = value.get("radius")
-            if raw_radius is None:
+            raw_r = value.get("radius")
+            if raw_r is None:
                 return None
-            radius = float(raw_radius)
+            radius = float(raw_r)
             if not (0 < radius < 1000):
                 return None
             return FigureOut(kind="circle", points=[[float(cx), float(cy)]], radius=radius, labels=_short_labels(value.get("labels"), 1), sides=_short_labels(value.get("sides"), 1))

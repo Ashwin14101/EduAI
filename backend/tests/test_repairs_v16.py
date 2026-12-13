@@ -17,7 +17,7 @@ from backend.app.main import app
 
 def test_config_defaults_and_non_hardcoded_tavus() -> None:
     assert settings.OMNIROUTE_CHAT_MODEL == "antigravity/gemini-3-flash"
-    assert settings.OMNIROUTE_FAST_MODEL == "antigravity/gemini-3.8-flash-low"
+    assert settings.OMNIROUTE_FAST_MODEL == "omni-channel-combo"
     assert settings.OMNIROUTE_IMAGE_MODEL == "antigravity/gemini-3.1-flash-image"
     assert settings.TAVUS_REPLICA_ID == ""
     assert settings.TAVUS_PERSONA_ID == ""

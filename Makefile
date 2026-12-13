@@ -4,12 +4,12 @@
 dev:
 	@echo "Starting EduAI Backend (:8000) + Frontend (:3000)..."
 	@bash -c 'trap "kill 0" EXIT INT TERM; \
-	  backend/.venv/bin/uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000 & \
+	  backend/.venv/bin/uvicorn backend.app.main:app --reload --reload-dir backend/app --host 127.0.0.1 --port 8000 & \
 	  npm --prefix frontend run dev -- --port 3000 & \
 	  wait'
 
 backend:
-	backend/.venv/bin/uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+	backend/.venv/bin/uvicorn backend.app.main:app --reload --reload-dir backend/app --host 127.0.0.1 --port 8000
 
 frontend:
 	npm --prefix frontend run dev -- --port 3000

@@ -73,7 +73,7 @@ class CacheLayer:
         self._l0_memory.pop(key, None)
 
     def clear(self) -> None:
-        """Drop every in-process L0 entry. Redis copies expire by TTL, so this never blocks."""
+        """Clear in-process Tier 0 L0 cache dictionary."""
         self._l0_memory.clear()
 
 

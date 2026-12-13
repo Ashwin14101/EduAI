@@ -7,17 +7,158 @@
 
 import { synthesizeSpeechApi } from "@/lib/api";
 
+export interface WordCue {
+  word: string;
+  offset_ms: number;
+  duration_ms?: number;
+}
+
+export interface SpeechStartMeta {
+  wordCues: WordCue[];
+  durationMs: number;
+  mode: "audio" | "speech_synthesis" | "silent";
+}
+
 export interface SpeakTutorOptions {
   speed?: number;
   voice?: string;
   muted?: boolean;
+  onStart?: (meta: SpeechStartMeta) => void;
   onEnergy?: (energy: number) => void;
   onSpeakingChange?: (speaking: boolean) => void;
 }
 
 export interface SpeechHandle {
   promise: Promise<void>;
+  started: Promise<SpeechStartMeta>;
+  getElapsedMs: () => number;
+  getDurationMs: () => number;
   cancel: () => void;
+}
+
+type TtsPayload = {
+  mode: string;
+  audio_data_url: string | null;
+  word_cues: WordCue[];
+};
+
+const MAX_TTS_CACHE = 24;
+const MAX_PRELOAD_IN_FLIGHT = 2;
+const ttsPromiseCache = new Map<string, Promise<TtsPayload>>();
+const ttsDurationCache = new Map<string, number>();
+const preloadWaiters: Array<() => void> = [];
+let preloadInFlight = 0;
+
+const SILENT_WAV_DATA_URL =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+let sharedAudioEl: HTMLAudioElement | null = null;
+let audioUnlocked = false;
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!sharedAudioEl) {
+    sharedAudioEl = new Audio();
+    sharedAudioEl.preload = "auto";
+  }
+  return sharedAudioEl;
+}
+
+/** Unlock reusable HTMLAudio playback inside a user gesture so slow LLM+TTS responses >5s still speak aloud. */
+export function unlockTutorAudio(): void {
+  const audio = getSharedAudio();
+  if (!audio || audioUnlocked) return;
+  try {
+    audio.muted = false;
+    audio.src = SILENT_WAV_DATA_URL;
+    const p = audio.play();
+    if (p && typeof p.then === "function") {
+      p.then(() => {
+        audioUnlocked = true;
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Ignore unlock failures on restricted browsers
+  }
+}
+
+export function resetSpeechPreloadQueue(): void {
+  preloadWaiters.length = 0;
+}
+
+function drainPreloadWaiters(): void {
+  while (preloadInFlight < MAX_PRELOAD_IN_FLIGHT && preloadWaiters.length > 0) {
+    const nextJob = preloadWaiters.shift();
+    if (nextJob) nextJob();
+  }
+}
+
+function probeAudioDurationMs(key: string, dataUrl: string): void {
+  if (typeof window === "undefined" || ttsDurationCache.has(key)) return;
+  const probe = new Audio(dataUrl);
+  probe.preload = "metadata";
+  probe.onloadedmetadata = () => {
+    if (Number.isFinite(probe.duration) && probe.duration > 0) {
+      ttsDurationCache.set(key, Math.round(probe.duration * 1000));
+      if (ttsDurationCache.size > MAX_TTS_CACHE) {
+        const oldest = ttsDurationCache.keys().next().value;
+        if (oldest) ttsDurationCache.delete(oldest);
+      }
+    }
+    probe.onloadedmetadata = null;
+    probe.onerror = null;
+    probe.removeAttribute("src");
+  };
+  probe.onerror = () => {
+    probe.onloadedmetadata = null;
+    probe.onerror = null;
+  };
+  probe.load();
+}
+
+function fetchSpeechCached(clipped: string, voice: string): Promise<TtsPayload> {
+  const key = `${voice}|${clipped}`;
+  const hit = ttsPromiseCache.get(key);
+  if (hit) return hit;
+  const req = synthesizeSpeechApi(clipped, "-16%", voice)
+    .then((res) => {
+      if (res.audio_data_url) {
+        probeAudioDurationMs(key, res.audio_data_url);
+      }
+      return res;
+    })
+    .catch((err) => {
+      ttsPromiseCache.delete(key);
+      throw err;
+    });
+  ttsPromiseCache.set(key, req);
+  if (ttsPromiseCache.size > MAX_TTS_CACHE) {
+    const oldest = ttsPromiseCache.keys().next().value;
+    if (oldest) ttsPromiseCache.delete(oldest);
+  }
+  return req;
+}
+
+/** Pre-synthesize TTS audio + WordBoundary cues through a bounded 2-slot FIFO queue. */
+export function preloadTutorSpeech(text: string, _speed = 1, voice = "en-US-AndrewNeural"): void {
+  const clean = text.trim();
+  if (!clean) return;
+  const clipped = clean.slice(0, 700);
+  const key = `${voice}|${clipped}`;
+  if (ttsPromiseCache.has(key)) return;
+  const runJob = () => {
+    preloadInFlight += 1;
+    fetchSpeechCached(clipped, voice)
+      .catch(() => undefined)
+      .finally(() => {
+        preloadInFlight = Math.max(0, preloadInFlight - 1);
+        drainPreloadWaiters();
+      });
+  };
+  if (preloadInFlight < MAX_PRELOAD_IN_FLIGHT) {
+    runJob();
+  } else {
+    preloadWaiters.push(runJob);
+  }
 }
 
 export function speedToRatePct(speed: number): string {
@@ -25,10 +166,20 @@ export function speedToRatePct(speed: number): string {
   return `${delta >= 0 ? "+" : ""}${delta}%`;
 }
 
+let activeAudioGen = 0;
+
+function clearAudioHandlers(audio: HTMLAudioElement): void {
+  audio.onloadedmetadata = null;
+  audio.onplaying = null;
+  audio.onended = null;
+  audio.onerror = null;
+}
+
 export function stopBrowserAudio(audio: HTMLAudioElement | null): void {
   if (audio) {
+    clearAudioHandlers(audio);
     audio.pause();
-    audio.src = "";
+    audio.removeAttribute("src");
   }
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
@@ -39,14 +190,50 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
   const clean = text.trim();
   const speed = Math.max(0.6, Math.min(2.2, opts.speed ?? 1));
   if (!clean || opts.muted) {
-    return { promise: Promise.resolve(), cancel: () => undefined };
+    const meta: SpeechStartMeta = { wordCues: [], durationMs: 0, mode: "silent" };
+    opts.onStart?.(meta);
+    return {
+      promise: Promise.resolve(),
+      started: Promise.resolve(meta),
+      getElapsedMs: () => 0,
+      getDurationMs: () => 0,
+      cancel: () => undefined,
+    };
   }
 
   let cancelled = false;
   let activeAudio: HTMLAudioElement | null = null;
+  const myAudioGen = ++activeAudioGen;
   let pulseTimer: number | null = null;
   let safetyTimer: number | null = null;
   let resolver: (() => void) | null = null;
+  let startClockMs = 0;
+  let activeDurationMs = 0;
+  let audioStarted = false;
+  let lastAudioMs = 0;
+  let lastAudioAdvanceWallMs = 0;
+  let maxElapsedMs = 0;
+  let startResolved = false;
+  let resolveStarted!: (meta: SpeechStartMeta) => void;
+  const started = new Promise<SpeechStartMeta>((res) => {
+    resolveStarted = res;
+  });
+
+  const startPulse = () => {
+    if (cancelled || pulseTimer !== null) return;
+    opts.onSpeakingChange?.(true);
+    pulseTimer = window.setInterval(() => {
+      opts.onEnergy?.(0.25 + Math.random() * 0.55);
+    }, 95);
+  };
+
+  const emitStart = (meta: SpeechStartMeta) => {
+    if (startResolved) return;
+    startResolved = true;
+    startClockMs = performance.now();
+    opts.onStart?.(meta);
+    resolveStarted(meta);
+  };
 
   const cleanup = () => {
     if (pulseTimer !== null) {
@@ -57,33 +244,54 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
       window.clearTimeout(safetyTimer);
       safetyTimer = null;
     }
-    stopBrowserAudio(activeAudio);
+    if (activeAudio && activeAudioGen === myAudioGen) {
+      stopBrowserAudio(activeAudio);
+    } else if (!activeAudio && activeAudioGen === myAudioGen) {
+      stopBrowserAudio(null);
+    }
     activeAudio = null;
     opts.onEnergy?.(0.05);
     opts.onSpeakingChange?.(false);
+    emitStart({ wordCues: [], durationMs: 0, mode: "silent" });
     resolver?.();
     resolver = null;
   };
 
   const promise = (async () => {
-    opts.onSpeakingChange?.(true);
-    pulseTimer = window.setInterval(() => {
-      opts.onEnergy?.(0.25 + Math.random() * 0.55);
-    }, 95);
-
     const clipped = clean.slice(0, 700);
-    const safetyMs = Math.max(2200, Math.min(12000, Math.round((clipped.length * 75) / speed)));
+    const estDurationMs = Math.max(1500, Math.round((clipped.split(/\s+/).length * 440) / speed));
+    const safetyMs = Math.max(4000, Math.min(28000, Math.round((clipped.length * 105) / speed)));
 
     try {
-      const res = await synthesizeSpeechApi(clipped, speedToRatePct(speed), opts.voice || "en-US-AndrewNeural");
-      if (cancelled) {
+      const voice = opts.voice || "en-US-AndrewNeural";
+      const res = await fetchSpeechCached(clipped, voice);
+      if (cancelled || activeAudioGen !== myAudioGen) {
         cleanup();
         return;
       }
       if (res.audio_data_url) {
-        const audio = new Audio(res.audio_data_url);
+        const audio = getSharedAudio() ?? new Audio();
+        clearAudioHandlers(audio);
+        audio.preload = "auto";
+        audio.defaultPlaybackRate = speed;
+        audio.playbackRate = speed;
+        audio.src = res.audio_data_url;
         audio.playbackRate = speed;
         activeAudio = audio;
+        const wordCues = Array.isArray(res.word_cues) ? res.word_cues : [];
+        const lastCue = wordCues.length ? wordCues[wordCues.length - 1] : null;
+        const lastCueMs = lastCue ? lastCue.offset_ms + Math.max(260, lastCue.duration_ms ?? 380) : estDurationMs;
+        const probedBaseMs = ttsDurationCache.get(`${voice}|${clipped}`);
+        let knownDurMs = Math.round((probedBaseMs ?? lastCueMs) / speed);
+        activeDurationMs = knownDurMs;
+        audio.onloadedmetadata = () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            const rawMs = Math.round(audio.duration * 1000);
+            ttsDurationCache.set(`${voice}|${clipped}`, rawMs);
+            knownDurMs = Math.round(rawMs / speed);
+            activeDurationMs = knownDurMs;
+          }
+        };
         await new Promise<void>((resolve) => {
           let settled = false;
           const finish = () => {
@@ -93,10 +301,35 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
             resolve();
           };
           resolver = finish;
-          safetyTimer = window.setTimeout(finish, safetyMs);
+          safetyTimer = window.setTimeout(finish, Math.max(safetyMs, Math.round(lastCueMs / speed) + 1500));
           audio.onended = finish;
           audio.onerror = finish;
-          audio.play().catch(finish);
+          const onBegin = () => {
+            if (cancelled || settled || activeAudioGen !== myAudioGen) return;
+            audio.playbackRate = speed;
+            audioStarted = true;
+            lastAudioAdvanceWallMs = performance.now();
+            startPulse();
+            const durMs =
+              Number.isFinite(audio.duration) && audio.duration > 0
+                ? Math.round((audio.duration * 1000) / speed)
+                : knownDurMs;
+            activeDurationMs = durMs;
+            emitStart({ wordCues, durationMs: durMs, mode: "audio" });
+          };
+          audio.onplaying = onBegin;
+          audio
+            .play()
+            .then(() => {
+              audioUnlocked = true;
+              onBegin();
+            })
+            .catch(() => {
+              if (!cancelled && !settled) {
+                emitStart({ wordCues, durationMs: estDurationMs, mode: "silent" });
+              }
+              finish();
+            });
         });
         cleanup();
         return;
@@ -118,9 +351,19 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
         const utter = new SpeechSynthesisUtterance(clipped);
         utter.rate = Math.min(2.2, Math.max(0.8, speed * 1.02));
         safetyTimer = window.setTimeout(finish, safetyMs);
+        utter.onstart = () => {
+          if (!cancelled && !settled) {
+            startPulse();
+            emitStart({ wordCues: [], durationMs: estDurationMs, mode: "speech_synthesis" });
+          }
+        };
         utter.onend = finish;
         utter.onerror = finish;
-        window.speechSynthesis.speak(utter);
+        if (!cancelled) {
+          window.speechSynthesis.speak(utter);
+        } else {
+          finish();
+        }
       });
     }
     cleanup();
@@ -128,6 +371,28 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
 
   return {
     promise,
+    started,
+    getElapsedMs: () => {
+      const now = performance.now();
+      const wallElapsed = startClockMs > 0 ? Math.round(now - startClockMs) : 0;
+      if (activeAudio && audioStarted && !activeAudio.paused && !activeAudio.ended) {
+        const curAudioMs = Math.round((activeAudio.currentTime * 1000) / speed);
+        if (curAudioMs > lastAudioMs) {
+          lastAudioMs = curAudioMs;
+          lastAudioAdvanceWallMs = now;
+          maxElapsedMs = Math.max(maxElapsedMs, curAudioMs);
+          return maxElapsedMs;
+        }
+        // If audio clock stalls on a device/headless sink, fall back smoothly to monotonic wall progress
+        if (lastAudioAdvanceWallMs > 0 && now - lastAudioAdvanceWallMs > 180) {
+          maxElapsedMs = Math.max(maxElapsedMs, wallElapsed);
+          return maxElapsedMs;
+        }
+      }
+      maxElapsedMs = Math.max(maxElapsedMs, wallElapsed);
+      return maxElapsedMs;
+    },
+    getDurationMs: () => activeDurationMs,
     cancel: () => {
       if (cancelled) return;
       cancelled = true;

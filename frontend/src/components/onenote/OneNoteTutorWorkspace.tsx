@@ -39,6 +39,7 @@ import { STUDIO } from "@/components/onenote/studioTheme";
 import { useBoardAgent } from "@/components/onenote/useBoardAgent";
 import { PackSummary, ingestMaterialFile, isUploadedPack, listMaterials } from "@/lib/api";
 import { ExplainLevel } from "@/lib/explainApi";
+import { unlockTutorAudio } from "@/lib/speechPlayer";
 
 const TutorCharacter3D = dynamic(
   () => import("@/components/avatar/TutorCharacter3D").then((m) => m.TutorCharacter3D),
@@ -169,8 +170,13 @@ function Segmented<T extends string | number>({
 
 export function OneNoteTutorWorkspace({
   initialPrompt = "",
-  autoLecture = false,
-}: { initialPrompt?: string; autoLecture?: boolean } = {}) {
+  initialPackId = "",
+  initialLecture = false,
+}: {
+  initialPrompt?: string;
+  initialPackId?: string;
+  initialLecture?: boolean;
+} = {}) {
   const agent = useBoardAgent();
 
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -178,7 +184,7 @@ export function OneNoteTutorWorkspace({
   const [followUp, setFollowUp] = useState("");
   const [level, setLevel] = useState<ExplainLevel>("beginner");
   const [packs, setPacks] = useState<PackSummary[]>([]);
-  const [activePackId, setActivePackId] = useState<string>("");
+  const [activePackId, setActivePackId] = useState<string>(initialPackId);
   const [pages, setPages] = useState<OneNotePage[]>([{ title: "Live Notebook" }]);
   const [selectedPage, setSelectedPage] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -217,14 +223,9 @@ export function OneNoteTutorWorkspace({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load saved study packs and honor optional ?q= / ?pack= / ?mode=lecture URL parameters on mount.
+  // Load saved study packs on mount. ?q= / ?pack= / ?mode=lecture arrive as props from the learn page.
   useEffect(() => {
     let active = true;
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const pack = sp.get("pack");
-      if (pack) setActivePackId(pack);
-    }
     listMaterials()
       .then((res) => {
         if (active && Array.isArray(res.packs)) setPacks(res.packs);
@@ -259,19 +260,48 @@ export function OneNoteTutorWorkspace({
     });
   };
 
-  // Opened from the home page's "Live lecture" button (?mode=lecture): start the lecture at once, once.
+  // Auto-launch once from the URL: ?mode=lecture (or ?lecture=1) starts a lecture, ?q= asks the question.
+  // The short delay lets OneNoteBoard register window.eduBoard before the agent starts writing.
   useEffect(() => {
-    if (!autoLecture || autoStartedRef.current) return;
-    const topic = initialPrompt.trim();
-    if (topic.length < 2) return;
-    autoStartedRef.current = true;
-    startLecture(topic);
-    // Runs once on mount by design: the ref guard above makes repeat runs no-ops.
-  }, [autoLecture, initialPrompt]);
+    const clean = initialPrompt.trim();
+    if (clean.length < 2 || autoStartedRef.current) return;
+    const tid = window.setTimeout(() => {
+      if (autoStartedRef.current) return;
+      autoStartedRef.current = true;
+      setActiveTopic(clean);
+      if (initialLecture) {
+        startLecture(clean);
+      } else {
+        void agent.askAgent(clean, {
+          pageIndex: selectedPage,
+          level,
+          activePackId: initialPackId || null,
+        });
+      }
+    }, 120);
+    return () => window.clearTimeout(tid);
+    // Launch-once on mount by design: the ref guard makes repeat runs no-ops.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt, initialPackId, initialLecture]);
+
+  // Unlock reusable HTMLAudio playback on the first pointer interaction anywhere in the workspace.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.addEventListener("pointerdown", unlockTutorAudio, { once: true, passive: true });
+    return () => window.removeEventListener("pointerdown", unlockTutorAudio);
+  }, []);
 
   const handleWriteAndExplain = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const text = prompt.trim() || (selectedPackTitle ? `Explain "${selectedPackTitle}" clearly on the board.` : "");
+    unlockTutorAudio();
+    let text = prompt.trim() || (selectedPackTitle ? `Explain "${selectedPackTitle}" clearly on the board.` : "");
+    if (!text) {
+      // Nothing typed: if the board already holds notes, ask the tutor to work from them.
+      const boardSnap = typeof window !== "undefined" ? window.eduBoard?.run("list_ink") : undefined;
+      if (boardSnap?.items?.length) {
+        text = "Read the question, equation, or notes currently on this board sheet carefully, restate it aloud, and solve or explain it step by step below.";
+      }
+    }
     if (!text) return;
     setUploadError("");
     setActiveTopic(text);
@@ -283,6 +313,7 @@ export function OneNoteTutorWorkspace({
   };
 
   const handleStartLecture = () => {
+    unlockTutorAudio();
     const topic = prompt.trim() || selectedPackTitle;
     if (topic.length < 2) return;
     startLecture(topic);
@@ -327,6 +358,7 @@ export function OneNoteTutorWorkspace({
   const askFollowUp = (question: string) => {
     const q = question.trim();
     if (!q) return;
+    unlockTutorAudio();
     void agent.interruptOrAsk(q, {
       pageIndex: selectedPage,
       level,
@@ -343,12 +375,10 @@ export function OneNoteTutorWorkspace({
   };
 
   const handleAddPage = () => {
-    setPages((prev) => {
-      const nextNum = prev.length + 1;
-      const next = [...prev, { title: `Sheet ${nextNum}` }];
-      setSelectedPage(next.length - 1);
-      return next;
-    });
+    // Compute the new index outside the state updater: updaters must stay pure.
+    const nextIndex = pages.length;
+    setPages((prev) => [...prev, { title: `Sheet ${prev.length + 1}` }]);
+    setSelectedPage(nextIndex);
   };
 
   // The step counter resets at the start of every run, so this covers both Explain and Lecture.

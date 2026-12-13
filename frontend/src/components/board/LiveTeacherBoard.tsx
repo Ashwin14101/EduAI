@@ -6,7 +6,14 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  Suspense,
+  lazy,
 } from "react";
+import * as THREE from "three";
+import { UnrealBloomPass } from "@/lib/postprocess";
+import { useCrazy3D } from "@/hooks/useCrazy3D";
+import { createNeonCubeMaterial, createNeonLineMaterial, createGridMaterial, Crazy3DChaos } from "@/components/board/Crazy3DChaos";
+import { Advanced3DVisuals, Advanced3DVisualsWrapper } from "@/components/board/Advanced3DVisuals";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
@@ -15,6 +22,12 @@ import { buildTeacherBoardSkeletons, BoardLessonInput } from "@/lib/excalidrawBo
 import { BoardStepRenderer } from "@/components/board/BoardStepRenderer";
 import { useBoardStepController, type Act } from "@/hooks/useBoardStepController";
 import { TutorCharacter3D as ThreeHumanHost } from "@/components/avatar/TutorCharacter3D";
+import { Floating3DVisualCards } from "@/components/board/Floating3DVisualCards";
+
+// EduAI design system: production-grade aesthetic tokens
+// --fg: primary foreground, --fg-muted: secondary text, --border-strong: form/element borders
+// --bg-primary: main card/panel bg, --bg-secondary: subtle overlay/bg, --accent-teal: primary accent
+// --accent-amber: secondary accent for highlights/CTA, used with clsx for conditional classes
 
 // LocalPoint is internal to excalidraw, use tuple type instead
 type LocalPoint = [number, number];
@@ -160,6 +173,9 @@ export const LiveTeacherBoard: React.FC<LiveTeacherBoardProps> = ({
   const [lastAckedSeq, setLastAckedSeq] = useState(0);
   const [showStartModal, setShowStartModal] = useState(false);
   const [renderMode, setRenderMode] = useState<"board_step" | "excalidraw">("board_step");
+
+  // 3D Canvas ref for Crazy3DChaos
+  const crazy3DCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // Lesson lines from the tutor become board acts, so the step board shows THIS lesson.
   // Without lines (or an uploaded pack) the controller stays idle instead of loading a default course.
@@ -722,6 +738,23 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
           }}
         >
           <button
+            onClick={() => setRenderMode(m => m === "board_step" ? "excalidraw" : "board_step")}
+            title="Toggle Whiteboard Mode (Step AI vs Excalidraw)"
+            style={{
+              background: renderMode === "board_step" ? "#00d4b8" : "rgba(255,255,255,0.1)",
+              border: "none",
+              color: renderMode === "board_step" ? "#000" : "#fff",
+              padding: "6px 12px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontSize: 11,
+              fontWeight: 600,
+              transition: "all 0.2s",
+            }}
+          >
+            🎨 {renderMode === "board_step" ? "Step Board" : "Excalidraw"}
+          </button>
+          <button
             onClick={() => api.bumpEpoch()}
             title="Force epoch bump (interrupt)"
             style={{
@@ -743,61 +776,181 @@ const setExcalidrawAPI = (api: ExcalidrawImperativeAPI) => {
         </div>
       </div>
 
-      {/* Dual-Mode Board Renderer */}
-      <div style={{ width: "100%", height: "100%", position: "relative" }}>
-        {renderMode === "board_step" ? (
-          // BoardStepRenderer: AI-generated step-by-step with proper LaTeX rendering
-          <div style={{ width: "100%", height: "100%", background: "#1a1a2e", padding: 20 }}>
-            <BoardStepRenderer
-              beat={boardStepController.currentBeat}
-              history={visibleHistory}
-              autoPlay={autoPlay}
-              speed={playbackSpeed}
-              isLoading={boardStepController.isLoading}
-              isPaused={boardStepController.isPaused}
-              userWaitingForClick={boardStepController.userWaitingForClick}
-              currentProgress={boardStepController.totalProgress}
-              onAdvance={boardStepController.advanceToNextBeat}
-              onPauseToggle={boardStepController.setIsPaused}
-            />
-          </div>
-        ) : (
-          // Excalidraw Canvas: for student interaction & free-form drawing
-          <React.Suspense
-            fallback={
-              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#00d4b8" }}>
-                Initializing chalkboard canvas…
+      {/* Dual-Mode Board Renderer with Full 3D Immersion */}
+      <div style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden" }}>
+        {/* LEFT 3D PANEL - Advanced particle field & holographic grid */}
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: "20%",
+            maxWidth: 300,
+            minWidth: 200,
+            zIndex: 1,
+            pointerEvents: "none",
+            opacity: 0.8,
+          }}
+        >
+          <canvas
+            ref={useRef<HTMLCanvasElement>(null)}
+            style={{ width: "100%", height: "100%", display: "block" }}
+          />
+          <Advanced3DVisualsWrapper
+            canvasRef={useRef<HTMLCanvasElement>(null)}
+            scrollY={0}
+            audioEnergy={mouthEnergyRef.current}
+            mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+            intensity="high"
+          />
+        </div>
+
+        {/* RIGHT 3D PANEL - Physics primitives & volumetric lighting */}
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: "20%",
+            maxWidth: 300,
+            minWidth: 200,
+            zIndex: 1,
+            pointerEvents: "none",
+            opacity: 0.8,
+          }}
+        >
+          <canvas
+            ref={useRef<HTMLCanvasElement>(null)}
+            style={{ width: "100%", height: "100%", display: "block" }}
+          />
+          <Advanced3DVisualsWrapper
+            canvasRef={useRef<HTMLCanvasElement>(null)}
+            scrollY={0}
+            audioEnergy={mouthEnergyRef.current}
+            mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+            intensity="high"
+          />
+        </div>
+
+        {/* CENTER CONTENT AREA */}
+        <div
+          style={{
+            position: "absolute",
+            left: "20%",
+            right: "20%",
+            top: 0,
+            bottom: 0,
+            zIndex: 10,
+            pointerEvents: "auto",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          {renderMode === "board_step" ? (
+            // BoardStepRenderer: AI-generated step-by-step with proper LaTeX rendering
+            <div style={{ flex: 1, background: "transparent", padding: 20, position: "relative" }}>
+              {/* Full-screen 3D background layer */}
+              <canvas
+                ref={crazy3DCanvasRef}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  zIndex: 0,
+                  pointerEvents: "none",
+                }}
+              />
+              {/* Crazy3DChaos 3D Scene - Center */}
+              <Crazy3DChaos
+                canvasRef={crazy3DCanvasRef}
+                scrollY={0}
+                audioEnergy={mouthEnergyRef.current}
+                mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+              />
+              {/* Floating 3D Visual Cards surrounding the board */}
+              <Floating3DVisualCards
+                formulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+              />
+              {/* Advanced 3D Visuals overlay in center */}
+              <div style={{ position: "relative", zIndex: 5, flex: 1 }}>
+                <BoardStepRenderer
+                  beat={boardStepController.currentBeat}
+                  history={visibleHistory}
+                  autoPlay={autoPlay}
+                  speed={playbackSpeed}
+                  isLoading={boardStepController.isLoading}
+                  isPaused={boardStepController.isPaused}
+                  userWaitingForClick={boardStepController.userWaitingForClick}
+                  currentProgress={boardStepController.totalProgress}
+                  onAdvance={boardStepController.advanceToNextBeat}
+                  onPauseToggle={boardStepController.setIsPaused}
+                />
               </div>
-            }
-          >
-            <ExcalidrawLib
-              excalidrawAPI={setExcalidrawAPI}
-              onChange={onChange}
-              initialData={{
-                elements: [],
-                appState: {
-                  theme: "dark",
-                  viewBackgroundColor: "#1a1a2e",
-                  gridSize: 20,
-                  zoom: { value: 1 as any },
-                },
-                files: {},
-              }}
-              UIOptions={{
-                canvasActions: {
-                  export: false,
-                  loadScene: false,
-                  clearCanvas: false,
-                  saveToActiveFile: false,
-                  toggleTheme: false,
-                  saveAsImage: false,
-                  changeViewBackgroundColor: false,
-                },
-                welcomeScreen: false,
-              }}
-            />
-          </React.Suspense>
-        )}
+            </div>
+          ) : (
+            // Excalidraw Canvas: for student interaction & free-form drawing
+            <div style={{ flex: 1, position: "relative", background: "transparent" }}>
+              {/* Full-screen 3D background for Excalidraw mode too */}
+              <canvas
+                ref={useRef<HTMLCanvasElement>(null)}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  zIndex: 0,
+                  pointerEvents: "none",
+                }}
+              />
+              <Advanced3DVisualsWrapper
+                canvasRef={useRef<HTMLCanvasElement>(null)}
+                scrollY={0}
+                audioEnergy={mouthEnergyRef.current}
+                mathFormulas={visibleHistory?.flatMap((h: any) => h.ops?.filter((o: any) => o.op === "latex").map((o: any) => o.latex)) || []}
+                intensity="medium"
+              />
+              <React.Suspense
+                fallback={
+                  <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#00d4b8", zIndex: 10, position: "relative" }}>
+                    Initializing chalkboard canvas…
+                  </div>
+                }
+              >
+                <div style={{ zIndex: 10, position: "relative", background: "transparent", width: "100%", height: "100%" }}>
+                  <ExcalidrawLib
+                    excalidrawAPI={setExcalidrawAPI}
+                    onChange={onChange}
+                    initialData={{
+                      elements: [],
+                      appState: {
+                        theme: "dark",
+                        viewBackgroundColor: "transparent",
+                        gridSize: 20,
+                        zoom: { value: 1 as any },
+                      },
+                      files: {},
+                    }}
+                    UIOptions={{
+                      canvasActions: {
+                        export: false,
+                        loadScene: false,
+                        clearCanvas: false,
+                        saveToActiveFile: false,
+                        toggleTheme: false,
+                        saveAsImage: false,
+                        changeViewBackgroundColor: false,
+                      },
+                      welcomeScreen: false,
+                    }}
+                  />
+                </div>
+              </React.Suspense>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 3D Avatar Persona Educator Floating PiP Widget (Excalidraw mode only; board_step uses side HUD) */}

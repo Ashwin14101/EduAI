@@ -546,7 +546,7 @@ export default function InterviewsPage() {
                 {scorecard.gaps_to_study.map((g, i) => (
                   <Link
                     key={i}
-                    href={`/learn?q=${encodeURIComponent(`Teach me ${g.topic} step by step`)}&mode=lecture`}
+                    href={`/learn?q=${encodeURIComponent(`Teach me ${g.topic} step by step`)}&lecture=1`}
                     className="btn"
                     style={{ justifyContent: "space-between", padding: "8px 12px", fontSize: "0.82rem", borderRadius: "10px" }}
                   >

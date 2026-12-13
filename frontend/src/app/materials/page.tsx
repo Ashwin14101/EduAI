@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { MentorHeader } from "@/components/mentor/MentorUi";
 import {
+  getApiBaseUrl,
   ingestMaterialFile,
   IngestedPackResult,
   clearUploadedMaterials,
@@ -276,7 +277,7 @@ export default function MaterialsPage() {
                   className="btn btn-teal"
                   style={{ borderRadius: "999px" }}
                 >
-                  Explain on Whiteboard <ArrowRight size={14} />
+                  Start Full Lecture <ArrowRight size={14} />
                 </Link>
               </div>
             </div>
@@ -352,7 +353,7 @@ export default function MaterialsPage() {
                       className="btn btn-teal"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
-                      Explain on Whiteboard <ArrowRight size={13} />
+                      Write on Board <ArrowRight size={13} />
                     </Link>
                   </>
                 )}

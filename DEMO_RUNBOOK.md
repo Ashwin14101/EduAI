@@ -84,6 +84,7 @@ Set the browser window to about 1440 px wide, zoom 100%, and close other tabs. O
 - **Six "flagship" packs** named in the brief are not in this repository. The "Featured curated packs" group contains whatever curated packs are loaded.
 - **Persona switching on `/learn`** and **PNG export** are not implemented. "Save as PDF" uses the browser print dialog.
 - **Delete endpoints** are unauthenticated, as the existing clear endpoint was. `DELETE /api/v1/knowledge/materials/{id}` and `DELETE /api/v1/knowledge/materials/uploads` only touch uploads. `DELETE /api/v1/knowledge/materials/clear` is a dev reset that removes **every** pack, curated ones included; the UI never calls it. Do not run the demo on a public network with real student data.
+- **Home 3D background** (from `main`) is a full-screen canvas. It skips rendering on `/learn` and while the tab is hidden. This was not measured in a browser, so check the frame rate on the demo machine.
 - **Ribbon** wraps to two rows at narrower board widths (around 874 px of board width). At 1440 px the toolbar is one row.
 
 ---
@@ -94,9 +95,9 @@ Set the browser window to about 1440 px wide, zoom 100%, and close other tabs. O
 |---|---|
 | `backend/.venv/bin/ruff check backend` | All checks passed |
 | `backend/.venv/bin/mypy backend/app` | Success: no issues found in 82 source files |
-| `backend/.venv/bin/pytest backend/tests tests -q` | 217 passed, 0 failed, 0 errors (JUnit report) |
+| `backend/.venv/bin/pytest backend/tests tests -q` | 224 passed, 0 failed, 0 errors (JUnit report, merged tree) |
 | `npm --prefix frontend run typecheck` | Exit 0 |
-| `npm --prefix frontend run build` | Compiled successfully; `/learn` 35.9 kB (144 kB first load) |
+| `npm --prefix frontend run build` | Compiled successfully; `/learn` 41.5 kB (147 kB first load); home 273 kB first load (3D background) |
 | Browser checks (`verify_redesign.cjs`) | 29/29 passed; 0 console errors; phone 390 px has no horizontal scroll |
 
-The 217-test count is 202 backend tests (including 5 in `backend/tests/test_material_management.py`) plus 15 tests in `tests/test_flags.py`. That flags file was stale (it targeted an API that never existed) and was replaced with tests for the real flag module. The curated-pack refusal test was added after the browser run; the browser checks were run before that backend-only change, and the material delete path was re-checked by the test suite.
+The 224-test count is the full merged suite: `main`'s tests (including its `tests/test_flags.py` for the `FeatureFlag` API) plus the 5 material-management tests and the 15 environment-variable flag tests in `tests/test_flag_env.py`, both added on this branch. The browser checks were re-run on the merged build; the URL auto-launch (`?q=`, `?mode=lecture`, `?lecture=1`) was checked separately.

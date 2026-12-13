@@ -77,65 +77,89 @@ export default function BoardFromMaterialPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-950 flex items-center justify-center p-4">
-      <div className="max-w-md w-full">
-        <div className="bg-slate-800/60 border border-slate-700 rounded-2xl p-8 shadow-xl">
-          <div className="flex justify-center mb-6">
-            <div className="p-3 bg-cyan-500/10 rounded-lg">
-              <Upload className="w-6 h-6 text-cyan-400" />
-            </div>
-          </div>
-
-          <h1 className="text-2xl font-bold text-white text-center mb-2">
-            Upload PDF to Learn
-          </h1>
-          <p className="text-slate-400 text-center text-sm mb-6">
-            Upload a PDF and watch AI explain it step-by-step with animated whiteboard rendering
-          </p>
-
-          <label className="block">
-            <div
-              className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
-                isUploading
-                  ? "border-slate-600 bg-slate-700/20"
-                  : "border-cyan-500/40 bg-cyan-500/5 hover:bg-cyan-500/10"
-              }`}
-            >
-              <input
-                type="file"
-                accept=".pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handlePdfUpload(file);
-                }}
-                disabled={isUploading}
-              />
-
-              {isUploading ? (
-                <div className="flex flex-col items-center gap-2">
-                  <Loader className="w-6 h-6 text-cyan-400 animate-spin" />
-                  <span className="text-sm text-slate-300">Uploading...</span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2">
-                  <Upload className="w-6 h-6 text-slate-400" />
-                  <span className="text-sm font-medium text-slate-200">
-                    Click to upload or drag PDF here
-                  </span>
-                  <span className="text-xs text-slate-500">PDF up to 50MB</span>
-                </div>
-              )}
-            </div>
-          </label>
-
-          {uploadError && (
-            <div className="mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg flex gap-2 items-start">
-              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <span className="text-sm text-red-200">{uploadError}</span>
-            </div>
-          )}
+    <div className="container" style={{ maxWidth: "560px", paddingTop: "4rem", paddingBottom: "4rem" }}>
+      <div className="card" style={{ padding: "2rem", textAlign: "center" }}>
+        <div
+          style={{
+            width: "48px",
+            height: "48px",
+            margin: "0 auto 1.25rem",
+            borderRadius: "12px",
+            background: "var(--teal-soft)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "var(--teal)",
+          }}
+        >
+          <Upload size={24} />
         </div>
+
+        <h1 className="font-serif" style={{ fontSize: "1.8rem", fontWeight: 400, marginBottom: "0.5rem" }}>
+          Upload PDF to Learn
+        </h1>
+        <p style={{ color: "var(--fg-muted)", fontSize: "0.9rem", marginBottom: "1.5rem", lineHeight: 1.5 }}>
+          Upload a PDF and watch AI explain it step-by-step with animated whiteboard rendering.
+        </p>
+
+        <label style={{ display: "block", cursor: isUploading ? "wait" : "pointer" }}>
+          <div
+            style={{
+              border: `2px dashed ${isUploading ? "var(--border)" : "rgba(0, 212, 184, 0.45)"}`,
+              background: isUploading ? "rgba(255,255,255,0.02)" : "rgba(0, 212, 184, 0.05)",
+              borderRadius: "14px",
+              padding: "2rem 1.25rem",
+              transition: "background 0.2s ease",
+            }}
+          >
+            <input
+              type="file"
+              accept=".pdf"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handlePdfUpload(file);
+              }}
+              disabled={isUploading}
+            />
+
+            {isUploading ? (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                <Loader size={24} color="var(--teal)" />
+                <span style={{ fontSize: "0.9rem", color: "var(--fg)" }}>Compiling & opening board…</span>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                <Upload size={22} color="var(--fg-muted)" />
+                <span style={{ fontSize: "0.92rem", fontWeight: 600, color: "var(--fg)" }}>
+                  Click to upload PDF here
+                </span>
+                <span style={{ fontSize: "0.78rem", color: "var(--fg-dim)" }}>PDF up to 50 MB</span>
+              </div>
+            )}
+          </div>
+        </label>
+
+        {uploadError && (
+          <div
+            style={{
+              marginTop: "1rem",
+              padding: "0.75rem 1rem",
+              borderRadius: "10px",
+              background: "var(--danger-soft)",
+              border: "1px solid rgba(239, 68, 68, 0.35)",
+              display: "flex",
+              gap: "8px",
+              alignItems: "center",
+              textAlign: "left",
+              color: "#fecaca",
+              fontSize: "0.85rem",
+            }}
+          >
+            <AlertCircle size={16} color="var(--danger)" />
+            <span>{uploadError}</span>
+          </div>
+        )}
       </div>
     </div>
   );

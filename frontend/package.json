@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -13,7 +13,6 @@
     "@daily-co/daily-js": "^0.95.0",
     "@excalidraw/excalidraw": "^0.18.1",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
-    "@next/font": "^14.2.15",
     "canvas-confetti": "^1.9.4",
     "katex": "^0.16.21",
     "lucide-react": "^1.79.0",

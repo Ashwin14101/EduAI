@@ -1,21 +1,21 @@
 ## Session Edits
-- **Edited** `frontend/src/hooks/useReadyPlayerMeAvatar.ts` at 2026-12-01 12:12
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:10
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 12:09
-- **Edited** `frontend/src/components/board/BoardStepRenderer.tsx` at 2026-12-01 11:57
-- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-12-01 11:10
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:09
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:08
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:07
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-12-01 11:06
-- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:19
-- **Edited** `backend/app/api/__init__.py` at 2026-12-01 00:18
-- **Edited** `backend/app/api/revision.py` at 2026-12-01 00:18
-- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:18
-- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/normal-hey-claude-code-eventual-reddy.md` at 2026-12-01 00:16
-- **Tested** `cd /Users/kothaashwin/Documents/Class_Project/EduAI/frontend && rtk tsc --noEmit; cd /Users/kothaash` →  (2026-12-01 00:13)
-- **Edited** `infra/Dockerfile.frontend` at 2026-12-01 00:13
-- **Edited** `backend/app/api/voice.py` at 2026-12-01 00:03
-- **Edited** `frontend/src/components/board/LiveTeacherBoard.tsx` at 2026-11-30 23:03
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:57
-- **Edited** `backend/app/engine/lecture_conductor.py` at 2026-11-30 22:56
+- **Tested** `python3 /Users/kothaashwin/Documents/Class_Project/EduAI/backend/data/make_final_scanned_pdf.py` →  (2026-12-04 23:05)
+- **Edited** `backend/data/make_final_scanned_pdf.py` at 2026-12-04 23:05
+- **Edited** `frontend/src/components/avatar/TutorCharacter3D.tsx` at 2026-12-04 23:01
+- **Tested** `python3 /Users/kothaashwin/Documents/Class_Project/EduAI/backend/data/make_scanned_pdf.py` →  (2026-12-04 22:24)
+- **Edited** `backend/data/make_scanned_pdf.py` at 2026-12-04 21:07
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk ruff check --fix backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk ruff check backend/ 2>&1 | head -20` →  (2026-12-04 19:37)
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -50` →  (2026-12-04 19:37)
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:36
+- **Tested** `rtk pytest backend/tests/ -x -q --tb=short 2>&1 | head -50` →  (2026-12-04 19:35)
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:35
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:34
+- **Edited** `backend/app/personas/registry.py` at 2026-12-04 19:33
+- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 19:31
+- **Edited** `backend/app/personas/schemas.py` at 2026-12-04 19:29
+- **Edited** `/Users/kothaashwin/.claude-omniroute/plans/nice-but-i-see-encapsulated-lake.md` at 2026-12-04 19:26
+- **Installed** `/Users/kothaashwin/.platformio/penv/bin/python -m pip install edudata 2>&1 | tail -15` (2026-12-04 18:52)
+- **Installed** `rtk pip install edudata 2>&1 | tail -10` (2026-12-04 18:52)
+- **Installed** `rtk pip install edudata -q 2>&1 | tail -5` (2026-12-04 15:08)

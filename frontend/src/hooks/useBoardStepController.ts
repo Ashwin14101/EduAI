@@ -191,10 +191,10 @@ export function useBoardStepController({
     });
     const speechHandle = !muted && beat.narration
       ? startTutorSpeech(beat.narration, { speed, voice: personaVoice })
-      : { promise: Promise.resolve(), cancel: () => undefined };
+      : null;
     speechRef.current = speechHandle;
 
-    Promise.all([writePromise, speechHandle.promise]).then(() => {
+    Promise.all([writePromise, speechHandle?.promise ?? Promise.resolve()]).then(() => {
       if (cancelled) return;
       callbacksRef.current.onBeatCompleted?.(beat, currentActNum, currentBeatNum);
       setCurrentBeatNum((prev) => prev + 1);

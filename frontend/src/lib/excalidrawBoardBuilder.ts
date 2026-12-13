@@ -34,15 +34,22 @@ const C_BG_AMBER = "#fef3c7";
 const C_BG_TEAL = "#ccfbf1";
 const C_BG_CORAL = "#ffe4e6";
 
-/** Recursively convert nested \frac{num}{den} and \dfrac{num}{den} into clean readable division. */
-function convertNestedFractions(str: string): string {
+/** Recursively parse nested braces for LaTeX commands like \frac{...}{...}, \sum_{...}^{...} */
+function parseBracedLatex(str: string): string {
   let out = "";
   let i = 0;
+
   while (i < str.length) {
-    const matchLen = str.startsWith("\\dfrac", i) || str.startsWith("\\tfrac", i) ? 6 : str.startsWith("\\frac", i) ? 5 : 0;
-    if (matchLen > 0) {
-      let j = i + matchLen;
+    // Check for \frac, \dfrac, \tfrac
+    if (str.startsWith("\\frac", i) || str.startsWith("\\dfrac", i) || str.startsWith("\\tfrac", i)) {
+      const cmd = str.startsWith("\\dfrac", i) ? "dfrac" : str.startsWith("\\tfrac", i) ? "tfrac" : "frac";
+      const cmdLen = cmd.length + 1; // +1 for backslash
+      let j = i + cmdLen;
+
+      // Skip whitespace
       while (j < str.length && str[j] === " ") j++;
+
+      // Parse numerator { ... }
       if (str[j] === "{") {
         let depth = 1;
         const numStart = ++j;
@@ -52,7 +59,11 @@ function convertNestedFractions(str: string): string {
           j++;
         }
         const num = str.slice(numStart, j - 1);
+
+        // Skip whitespace
         while (j < str.length && str[j] === " ") j++;
+
+        // Parse denominator { ... }
         if (str[j] === "{") {
           depth = 1;
           const denStart = ++j;
@@ -62,15 +73,158 @@ function convertNestedFractions(str: string): string {
             j++;
           }
           const den = str.slice(denStart, j - 1);
-          out += `(${convertNestedFractions(num)}) / (${convertNestedFractions(den)})`;
+
+          // Recursively parse nested content
+          const parsedNum = parseBracedLatex(num);
+          const parsedDen = parseBracedLatex(den);
+          out += `(${parsedNum}) / (${parsedDen})`;
           i = j;
           continue;
         }
       }
     }
+
+    // Check for \sum_{...}^{...} or \Sigma_{...}^{...}
+    if (str.startsWith("\\sum", i) || str.startsWith("\\Sigma", i)) {
+      const isSigma = str.startsWith("\\Sigma", i);
+      const cmdLen = isSigma ? 6 : 4;
+      let j = i + cmdLen;
+
+      let subscript = "";
+      let superscript = "";
+
+      // Parse subscript _{...}
+      if (str[j] === "_" && str[j + 1] === "{") {
+        let depth = 1;
+        const subStart = j + 2;
+        while (j < str.length && depth > 0) {
+          if (str[j] === "{") depth++;
+          else if (str[j] === "}") depth--;
+          j++;
+        }
+        subscript = str.slice(subStart, j - 1);
+      }
+
+      // Parse superscript ^{...}
+      if (str[j] === "^" && str[j + 1] === "{") {
+        let depth = 1;
+        const supStart = j + 2;
+        while (j < str.length && depth > 0) {
+          if (str[j] === "{") depth++;
+          else if (str[j] === "}") depth--;
+          j++;
+        }
+        superscript = str.slice(supStart, j - 1);
+      }
+
+      const parsedSub = parseBracedLatex(subscript);
+      const parsedSup = parseBracedLatex(superscript);
+      if (parsedSub && parsedSup) {
+        out += `∑_{${parsedSub}}^{${parsedSup}} `;
+      } else if (parsedSub) {
+        out += `∑_{${parsedSub}} `;
+      } else if (parsedSup) {
+        out += `∑^{${parsedSup}} `;
+      } else {
+        out += "∑ ";
+      }
+      i = j;
+      continue;
+    }
+
+    // Check for \int_{...}^{...}
+    if (str.startsWith("\\int", i)) {
+      let j = i + 4;
+
+      let subscript = "";
+      let superscript = "";
+
+      if (str[j] === "_" && str[j + 1] === "{") {
+        let depth = 1;
+        const subStart = j + 2;
+        while (j < str.length && depth > 0) {
+          if (str[j] === "{") depth++;
+          else if (str[j] === "}") depth--;
+          j++;
+        }
+        subscript = str.slice(subStart, j - 1);
+      }
+
+      if (str[j] === "^" && str[j + 1] === "{") {
+        let depth = 1;
+        const supStart = j + 2;
+        while (j < str.length && depth > 0) {
+          if (str[j] === "{") depth++;
+          else if (str[j] === "}") depth--;
+          j++;
+        }
+        superscript = str.slice(supStart, j - 1);
+      }
+
+      const parsedSub = parseBracedLatex(subscript);
+      const parsedSup = parseBracedLatex(superscript);
+      if (parsedSub && parsedSup) {
+        out += `∫_{${parsedSub}}^{${parsedSup}} `;
+      } else if (parsedSub) {
+        out += `∫_{${parsedSub}} `;
+      } else if (parsedSup) {
+        out += `∫^{${parsedSup}} `;
+      } else {
+        out += "∫ ";
+      }
+      i = j;
+      continue;
+    }
+
+    // Check for _ { ... } or ^ { ... } (subscripts/superscripts on variables)
+    if (str[i] === "_" && str[i + 1] === "{") {
+      let depth = 1;
+      const subStart = i + 2;
+      let j = subStart;
+      while (j < str.length && depth > 0) {
+        if (str[j] === "{") depth++;
+        else if (str[j] === "}") depth--;
+        j++;
+      }
+      const subscript = str.slice(subStart, j - 1);
+      out += `_${parseBracedLatex(subscript)}`;
+      i = j;
+      continue;
+    }
+
+    if (str[i] === "^" && str[i + 1] === "{") {
+      let depth = 1;
+      const supStart = i + 2;
+      let j = supStart;
+      while (j < str.length && depth > 0) {
+        if (str[j] === "{") depth++;
+        else if (str[j] === "}") depth--;
+        j++;
+      }
+      const superscript = str.slice(supStart, j - 1);
+      out += `^${parseBracedLatex(superscript)}`;
+      i = j;
+      continue;
+    }
+
     out += str[i++];
   }
+
   return out;
+}
+
+/** Recursively convert nested \frac{num}{den} and \dfrac{num}{den} into clean readable division. */
+function convertNestedFractions(str: string): string {
+  // First parse all brace-balanced structures
+  let s = parseBracedLatex(str);
+
+  // Then clean up any remaining \frac patterns
+  while (/\\frac\{([^}]*)\}\{([^}]*)\}/.test(s)) {
+    s = s.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)");
+  }
+  s = s.replace(/\\frac/g, "");
+
+  return s;
 }
 
 /** Convert LaTeX expressions into clean, readable Unicode chalkboard notation. */
