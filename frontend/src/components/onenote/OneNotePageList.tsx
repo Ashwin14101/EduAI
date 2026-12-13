@@ -7,6 +7,7 @@
  */
 
 import React from "react";
+import { STUDIO } from "@/components/onenote/studioTheme";
 
 export interface OneNotePage {
   title: string;
@@ -21,11 +22,11 @@ export interface OneNotePageListProps {
   onAddPage?: () => void;
 }
 
-const ACCENT = "#7719aa";
+const ACCENT = STUDIO.paperAccent;
 
 export function OneNotePageList({ pages, selected, onSelect, label, onAddPage }: OneNotePageListProps) {
   return (
-    <nav aria-label={label} style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%", background: "#faf9f8" }}>
+    <nav aria-label={label} style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%", background: STUDIO.paperSide }}>
       <div
         style={{
           display: "flex",
@@ -34,9 +35,9 @@ export function OneNotePageList({ pages, selected, onSelect, label, onAddPage }:
           gap: "6px",
           fontSize: "12px",
           fontWeight: 600,
-          color: "#323130",
+          color: STUDIO.paperText,
           padding: "10px 12px 8px",
-          borderBottom: "1px solid #d2d0ce",
+          borderBottom: `1px solid ${STUDIO.paperRule}`,
           textTransform: "uppercase",
           letterSpacing: "0.04em",
         }}
@@ -49,7 +50,7 @@ export function OneNotePageList({ pages, selected, onSelect, label, onAddPage }:
             aria-label="Add page"
             title="Add a new OneNote page"
             style={{
-              background: "#ead7f5",
+              background: STUDIO.paperAccentSoft,
               color: ACCENT,
               border: `1px solid ${ACCENT}`,
               borderRadius: "4px",
@@ -82,19 +83,19 @@ export function OneNotePageList({ pages, selected, onSelect, label, onAddPage }:
                   padding: "7px 10px 7px 12px",
                   border: "none",
                   borderLeft: active ? `3px solid ${ACCENT}` : "3px solid transparent",
-                  background: active ? "#ffffff" : "transparent",
+                  background: active ? STUDIO.paper : "transparent",
                   cursor: "pointer",
-                  color: "#201f1e",
+                  color: STUDIO.paperText,
                   fontSize: "13px",
                   lineHeight: 1.3,
                 }}
               >
-                <span style={{ minWidth: "22px", color: active ? ACCENT : "#605e5c", fontWeight: 600 }}>{i + 1}</span>
+                <span style={{ minWidth: "22px", color: active ? ACCENT : STUDIO.paperMuted, fontWeight: 600 }}>{i + 1}</span>
                 <span style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
                   <span style={{ fontWeight: active ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {page.title || `Page ${i + 1}`}
                   </span>
-                  {page.note ? <span style={{ fontSize: "11px", color: "#605e5c" }}>{page.note}</span> : null}
+                  {page.note ? <span style={{ fontSize: "11px", color: STUDIO.paperMuted }}>{page.note}</span> : null}
                 </span>
               </button>
             </li>

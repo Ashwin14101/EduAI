@@ -106,6 +106,24 @@ export async function listMaterials(): Promise<{ count: number; packs: PackSumma
   return (await res.json()) as { count: number; packs: PackSummary[] };
 }
 
+/** Packs a student uploaded are stored with a byo_ source type. Featured (curated) packs are everything else. */
+export function isUploadedPack(pack: PackSummary): boolean {
+  return pack.source_type.startsWith("byo_");
+}
+
+/** Delete one pack by id (uploaded or featured). Throws if the server refuses. */
+export async function deleteMaterial(packId: string): Promise<void> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/knowledge/materials/${encodeURIComponent(packId)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+/** Delete only the student's uploaded packs. Featured (curated) packs are kept. */
+export async function clearUploadedMaterials(): Promise<{ deleted_count: number; deleted_pack_ids: string[] }> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/knowledge/materials/uploads`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as { deleted_count: number; deleted_pack_ids: string[] };
+}
+
 export interface MathVerifyResponse {
   is_correct: boolean;
   confidence: number;

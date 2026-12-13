@@ -51,6 +51,8 @@ export interface LectureSectionSummary {
   partNumber: number;
   title: string;
   status: "writing" | "completed" | "prefetched";
+  /** Sheet height (px in board units) where this part starts writing. Used by the outline to jump to it. */
+  startY?: number;
 }
 
 export interface BoardAgentState {
@@ -75,6 +77,7 @@ export interface BoardAgentState {
   stepsExecutedCount: number;
   lastToolLog: string[];
   sectionFocusY: number | null;
+  jumpToSection: (y: number) => void;
   mouthEnergyRef: React.MutableRefObject<number>;
   askAgent: (prompt: string, opts: BoardAgentOptions, displayLabel?: string) => Promise<void>;
   startContinuousLecture: (opts: ContinuousLectureOptions) => Promise<void>;
@@ -513,12 +516,13 @@ export function useBoardAgent(): BoardAgentState {
         if (partNum > 1) {
           cursorY = Math.max(cursorY, readBoardSnapshot().bottomY + 120);
         }
-        setSectionFocusY(cursorY > 140 ? cursorY : 96);
+        const sectionY = cursorY > 140 ? cursorY : 96;
+        setSectionFocusY(sectionY);
 
         const partLabel = subtopic || (partNum === 1 ? cfg.topic : `Part ${partNum}`);
         setLectureSections((prev) => {
           const others = prev.filter((s) => s.partNumber !== partNum);
-          return [...others, { partNumber: partNum, title: partLabel, status: "writing" as const }].sort(
+          return [...others, { partNumber: partNum, title: partLabel, status: "writing" as const, startY: sectionY }].sort(
             (a, b) => a.partNumber - b.partNumber
           );
         });
@@ -847,6 +851,12 @@ export function useBoardAgent(): BoardAgentState {
     [askAgent, runLectureLoop]
   );
 
+  // Clear, then set on the next frame, so the board scrolls even when the same part is picked twice.
+  const jumpToSection = useCallback((y: number) => {
+    setSectionFocusY(null);
+    requestAnimationFrame(() => setSectionFocusY(y));
+  }, []);
+
   return {
     isStreaming,
     isWriting,
@@ -869,6 +879,7 @@ export function useBoardAgent(): BoardAgentState {
     stepsExecutedCount,
     lastToolLog,
     sectionFocusY,
+    jumpToSection,
     mouthEnergyRef,
     askAgent,
     startContinuousLecture,

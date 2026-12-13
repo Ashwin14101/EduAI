@@ -162,7 +162,10 @@ def _parse_figure(value: Any) -> FigureOut | None:
             return FigureOut(kind="triangle", points=pts, labels=_short_labels(value.get("labels"), 3), sides=_short_labels(value.get("sides"), 3))
         if kind == "circle":
             cx, cy = value.get("center", [0, 0])
-            radius = float(value.get("radius"))
+            raw_radius = value.get("radius")
+            if raw_radius is None:
+                return None
+            radius = float(raw_radius)
             if not (0 < radius < 1000):
                 return None
             return FigureOut(kind="circle", points=[[float(cx), float(cy)]], radius=radius, labels=_short_labels(value.get("labels"), 1), sides=_short_labels(value.get("sides"), 1))
@@ -176,9 +179,12 @@ def _parse_plot(value: Any) -> PlotOut | None:
     if not isinstance(value, dict):
         return None
     expression = _clean_latex(value.get("expression_latex"))
+    raw_min, raw_max = value.get("x_min"), value.get("x_max")
+    if raw_min is None or raw_max is None:
+        return None
     try:
-        x_min = float(value.get("x_min"))
-        x_max = float(value.get("x_max"))
+        x_min = float(raw_min)
+        x_max = float(raw_max)
     except (TypeError, ValueError):
         return None
     if expression is None or not (x_min < x_max) or (x_max - x_min) > 1000:

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import datetime
+from typing import cast
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, String, Table
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.core.database import Base
@@ -26,4 +27,4 @@ class UserAccount(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
-AUTH_TABLES = [UserAccount.__table__]
+AUTH_TABLES: list[Table] = [cast(Table, UserAccount.__table__)]

@@ -3,11 +3,21 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Search, Target } from "lucide-react";
+import { ArrowRight, CalendarDays, FileText, MessageCircle, PenTool, Play, Search, Target } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
 import { HeroBoard } from "@/components/brand/HeroBoard";
 
-const STARTERS = ["photosynthesis", "solve 2x + 3 = 11", "how does a binary search work?", "supply and demand"];
+// Showcase prompts: each one shows a different part of the board (algebra with a graph, a visual
+// diagram, a derivation, a systems algorithm).
+const STARTERS = [
+  "Solve x² − 5x + 6 = 0 step by step with graph",
+  "Explain scaled dot-product attention QKᵀ/√dₖ visually",
+  "Derive gradient descent θ_{t+1} = θ_t − η∇J(θ) with intuition",
+  "Explain Raft leader election & split-vote recovery",
+];
+
+// One-click live lecture when the student has not typed a topic.
+const LECTURE_DEMO_TOPIC = "Gradient descent: from intuition to the update rule";
 
 const ACTIONS = [
   {
@@ -55,6 +65,12 @@ export default function HomePage() {
     router.push(`/learn?q=${encodeURIComponent(clean)}`);
   };
 
+  // Opens the board and starts a hands-free lecture straight away.
+  const startLecture = () => {
+    const topic = question.trim().length >= 2 ? question.trim() : LECTURE_DEMO_TOPIC;
+    router.push(`/learn?q=${encodeURIComponent(topic)}&mode=lecture`);
+  };
+
   return (
     <div className="home">
       <section className="home-hero home-hero-grid">
@@ -83,6 +99,13 @@ export default function HomePage() {
             Start <ArrowRight size={16} />
           </button>
         </form>
+
+        <div className="home-cta-row">
+          <button type="button" className="home-lecture-btn" onClick={startLecture}>
+            <Play size={15} aria-hidden="true" /> Live lecture demo
+          </button>
+          <span className="home-cta-hint">One click. The teacher writes a full lesson on the board, hands-free.</span>
+        </div>
 
         <div className="home-starters" aria-label="Ideas to start with">
           {STARTERS.map((s) => (

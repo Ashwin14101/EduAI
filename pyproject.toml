@@ -24,6 +24,10 @@ dependencies = [
 
     # Async PostgreSQL with pgvector support
     "asyncpg>=0.29.0",
+    # PDF text extraction for uploaded notes and the PDF explainer (imported at module import time)
+    "pypdf>=5.0.0",
+    # Form and file-upload routes (FastAPI File/Form) need this at import time
+    "python-multipart>=0.0.9",
     "SQLAlchemy[asyncio]>=2.0.30",
     "pgvector>=0.2.2",
 
@@ -34,6 +38,8 @@ dependencies = [
     "huggingface-hub>=0.23.0",
     "latex2sympy2-extended>=1.0.0",
     "sympy>=1.13",
+    # Verified STEM plots (sandboxes/plot_generator.py imports matplotlib at module load)
+    "matplotlib>=3.8.0",
 
     # OCR and voice
     "google-generativeai>=0.8.0",  # Gemini 2.5 Flash

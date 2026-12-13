@@ -18,6 +18,7 @@ import { OneNotePage, OneNotePageList } from "@/components/onenote/OneNotePageLi
 import { OneNoteRibbon, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@/components/onenote/OneNoteRibbon";
 import { WobbleFilter } from "@/components/board/handwriting";
 import { installBoardBridge, setActiveBoard } from "@/components/onenote/boardRegistry";
+import { STUDIO } from "@/components/onenote/studioTheme";
 import { HAND_FONT, Measure, layoutLatex } from "@/lib/handMath";
 import { PenFallbackGlyph, PenStrokeOut, layoutPenText, measurePenText } from "@/lib/penStrokes";
 import {
@@ -955,11 +956,11 @@ export function OneNoteBoard({
       style={{
         display: "flex",
         flexDirection: "column",
-        border: "1px solid #c8c6c4",
+        border: `1px solid ${STUDIO.chromeBorder}`,
         borderRadius: "8px",
         overflow: "hidden",
-        background: "#ffffff",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.08)",
+        background: STUDIO.chrome,
+        boxShadow: "0 18px 40px -18px rgba(0,0,0,0.6)",
       }}
     >
       <OneNoteRibbon
@@ -987,6 +988,7 @@ export function OneNoteBoard({
 
         <div
           ref={scrollRef}
+          className="board-scroll"
           onWheel={(e) => {
             if (e.deltaY < -8 && activePen) {
               userScrollPauseUntilRef.current = Date.now() + 5000;
@@ -997,11 +999,11 @@ export function OneNoteBoard({
             minWidth: 0,
             overflow: "auto",
             position: "relative",
-            background: "#ffffff",
+            background: STUDIO.paper,
             // Ruled lines every 32px and a red margin, as on notebook paper. "local" keeps them scrolling with the content.
             backgroundImage:
-              "linear-gradient(to right, transparent 44px, #f4b6b6 44px, #f4b6b6 45px, transparent 45px), " +
-              "repeating-linear-gradient(to bottom, transparent 0, transparent 31px, #e6eff8 31px, #e6eff8 32px)",
+              "linear-gradient(to right, transparent 44px, #e9b5a8 44px, #e9b5a8 45px, transparent 45px), " +
+              "repeating-linear-gradient(to bottom, transparent 0, transparent 31px, #e6dfd0 31px, #e6dfd0 32px)",
             backgroundAttachment: "local",
           }}
         >
@@ -1065,14 +1067,14 @@ export function OneNoteBoard({
                   width={outline.right - outline.left + 12}
                   height={outline.bottom - outline.top + 12}
                   fill="none"
-                  stroke="#7719aa"
+                  stroke={STUDIO.paperAccent}
                   strokeWidth={2}
                   strokeDasharray="8 6"
                   pointerEvents="none"
                 />
               ) : null}
               {pendingText ? <circle cx={pendingText[0]} cy={pendingText[1]} r={6} fill={ink.textColor} opacity={0.4} /> : null}
-              {pendingMath ? <circle cx={pendingMath[0]} cy={pendingMath[1]} r={6} fill="#7719aa" opacity={0.45} /> : null}
+              {pendingMath ? <circle cx={pendingMath[0]} cy={pendingMath[1]} r={6} fill={STUDIO.paperAccent} opacity={0.45} /> : null}
             </svg>
 
             {pendingText ? (
@@ -1105,7 +1107,7 @@ export function OneNoteBoard({
                   placeholder="type, then Enter"
                   aria-label="Text to write on the board"
                   style={{
-                    background: "#ffffffee",
+                    background: "rgba(251, 248, 241, 0.94)",
                     border: `1px solid ${ink.textColor}`,
                     borderRadius: 6,
                     padding: "2px 8px",
@@ -1129,8 +1131,8 @@ export function OneNoteBoard({
                   position: "absolute",
                   left: `${(pendingMath[0] / BOARD_W) * 100}%`,
                   top: `${(pendingMath[1] / sheetHeight) * 100}%`,
-                  background: "#ffffff",
-                  border: "1px solid #7719aa",
+                  background: STUDIO.paper,
+                  border: `1px solid ${STUDIO.paperAccent}`,
                   borderRadius: 8,
                   padding: "6px 10px",
                   boxShadow: "0 6px 18px rgba(0,0,0,0.14)",
@@ -1156,11 +1158,11 @@ export function OneNoteBoard({
                   aria-label="LaTeX formula to write on the board"
                   style={{
                     width: "100%",
-                    background: "#faf9f8",
-                    border: "1px solid #d2d0ce",
+                    background: STUDIO.paper,
+                    border: `1px solid ${STUDIO.paperRule}`,
                     borderRadius: 4,
                     padding: "4px 8px",
-                    color: "#201f1e",
+                    color: STUDIO.paperText,
                     fontFamily: "monospace",
                     fontSize: 13,
                   }}

@@ -16,6 +16,8 @@ from backend.app.core.llm_client import extract_json_object, post_omniroute_chat
 from backend.app.knowledge.compiler import (
     compile_uploaded_material,
     delete_all_packs,
+    delete_pack,
+    delete_uploaded_packs,
     extract_pdf_pages_to_acts,
     get_pack_by_id,
     list_packs,
@@ -425,8 +427,29 @@ async def search_ingested_material_hybrid(
 
 @router.delete("/materials/clear")
 async def clear_all_materials() -> dict[str, Any]:
-    """Delete all compiled ConceptPacks from Postgres and cache."""
+    """Developer reset: delete EVERY ConceptPack, including the curated ones. The app never calls this."""
     return await delete_all_packs()
+
+
+@router.delete("/materials/uploads")
+async def clear_uploaded_materials() -> dict[str, Any]:
+    """Delete only the student's uploaded packs. Curated (featured) packs are kept."""
+    return await delete_uploaded_packs()
+
+
+@router.delete("/materials/{pack_id}")
+async def delete_material(pack_id: str) -> dict[str, Any]:
+    """Delete one uploaded ConceptPack by id.
+
+    Returns 404 when no uploaded pack has this id. Curated (featured) packs are never
+    deleted by this route; use the clear-uploads route to remove student uploads.
+    """
+    if not await delete_pack(pack_id):
+        raise HTTPException(
+            status_code=404,
+            detail=f"No uploaded ConceptPack with id {pack_id} (curated packs cannot be deleted)",
+        )
+    return {"status": "deleted", "pack_id": pack_id}
 
 
 @router.post("/materials/{pack_id}/stream-board-steps")
@@ -439,7 +462,7 @@ async def stream_board_steps_from_pack(
     Emits each step with its narration + board ops incrementally,
     allowing real-time rendering on the frontend without hardcoding.
     """
-    from backend.app.api.websocket import manager
+    from backend.app.api.ws_router import manager
 
     pack = await get_pack_by_id(pack_id)
     if pack is None:
@@ -454,7 +477,8 @@ async def stream_board_steps_from_pack(
     async def emit_steps():
         """Async generator: emit each board step with delay for smooth animation."""
         for step in board_steps:
-            if not await manager.is_connected(session_key):
+            # send_event drops events for sockets that are not open, so stop once none are left.
+            if session_key not in manager.active_connections:
                 break
 
             # Emit step with narration + ops
@@ -467,7 +491,7 @@ async def stream_board_steps_from_pack(
                     "ops": step.get("ops", []),
                     "pack_id": pack_id,
                 },
-                turn_epoch=0,
+                epoch=0,
             )
 
             # Sleep between steps for progressive rendering
@@ -479,7 +503,7 @@ async def stream_board_steps_from_pack(
             session_key,
             "board_steps_complete",
             {"pack_id": pack_id, "total_steps": len(board_steps)},
-            turn_epoch=0,
+            epoch=0,
         )
 
     # Fire async emission in background

@@ -120,7 +120,7 @@ const lightChrome: Chrome = {
   captionText: "#201f1e",
   footer: { position: "relative", zIndex: 2, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", padding: "6px 14px", borderTop: "1px solid #edebe9", fontSize: "12px", color: "#605e5c", background: "#ffffff" },
   pauseButton: { ...button, background: "#f3f2f1", color: "#201f1e", border: "1px solid #c8c6c4" },
-  nextButton: { ...button, background: "#7719aa", color: "#ffffff" },
+  nextButton: { ...button, background: "#f59e0b", color: "#1a1305", border: "1px solid #fbbf24" },
 };
 
 export function BoardStepRenderer({
@@ -213,7 +213,7 @@ export function BoardStepRenderer({
   if (isLoading) {
     return (
       <div style={{ ...chrome.panel, alignItems: "center", justifyContent: "center", padding: "32px" }}>
-        <p style={{ color: embedded ? "#7719aa" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>{loadingLabel || "Preparing live whiteboard chapter…"}</p>
+        <p style={{ color: embedded ? "#92400e" : "#00d4b8", fontWeight: 600, fontSize: "16px" }}>{loadingLabel || "Preparing live whiteboard chapter…"}</p>
       </div>
     );
   }
@@ -228,7 +228,7 @@ export function BoardStepRenderer({
   }
 
   const percentWritten = totalUnits > 0 ? Math.round((Math.min(revealed, totalUnits) / totalUnits) * 100) : 100;
-  const accent = embedded ? "#7719aa" : "#00d4b8";
+  const accent = embedded ? "#92400e" : "#00d4b8";
 
   let hint = "";
   if (!beat) hint = "Lesson complete.";

@@ -34,34 +34,32 @@ interface NavItem {
 interface NavGroup {
   title: string;
   items: NavItem[];
+  /** The four flagship pillars get the accent heading and sit first. */
+  flagship?: boolean;
 }
 
-// Ordered the way a student works: study first, then plan, then the rest.
+// Flagship first: the four things a demo or a student uses most. Everything else sits below, quieter.
 // Learn (the board) replaces the old Explain page, which opened the same board.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Study",
+    title: "Flagship",
+    flagship: true,
     items: [
-      { href: "/learn", label: "Learn", hint: "Write lessons and solve problems on the board", icon: BookOpen },
-      { href: "/materials", label: "Notes", hint: "Upload your notes and ask questions about them", icon: FileText },
+      { href: "/learn", label: "Learn board", hint: "Write lessons and solve problems on the board", icon: BookOpen },
+      { href: "/materials", label: "Notes & cards", hint: "Upload your notes and ask questions about them", icon: FileText },
       { href: "/roadmaps", label: "Roadmaps", hint: "Step-by-step paths through a subject", icon: Map },
-      { href: "/doubts", label: "Ask", hint: "Ask a doubt and get a clear answer", icon: MessageCircle },
+      { href: "/interviews", label: "Mock interviews", hint: "Practise interview questions out loud", icon: Briefcase },
     ],
   },
   {
-    title: "Plan",
+    title: "Tools",
     items: [
-      { href: "/planner", label: "Planner", hint: "Your daily study plan before exams", icon: CalendarDays },
-      { href: "/goals", label: "Goals", hint: "Set goals and track your streak", icon: Target },
-      { href: "/reflection", label: "Reflect", hint: "Think about what you learned today", icon: NotebookPen },
-    ],
-  },
-  {
-    title: "More",
-    items: [
-      { href: "/interviews", label: "Interviews", hint: "Practise interview questions out loud", icon: Briefcase },
-      { href: "/my-data", label: "My Data", hint: "See and control the data stored about you", icon: ShieldCheck },
-      { href: "/about", label: "How It Works", hint: "How EduAI teaches and what it does with your data", icon: Info },
+      { href: "/doubts", label: "Ask a doubt", hint: "Ask a doubt and get a clear answer", icon: MessageCircle },
+      { href: "/planner", label: "Exam planner", hint: "Your daily study plan before exams", icon: CalendarDays },
+      { href: "/goals", label: "Goals & streak", hint: "Set goals and track your streak", icon: Target },
+      { href: "/reflection", label: "Weekly reflection", hint: "Think about what you learned today", icon: NotebookPen },
+      { href: "/my-data", label: "My data & privacy", hint: "See and control the data stored about you", icon: ShieldCheck },
+      { href: "/about", label: "How it works", hint: "How EduAI teaches and what it does with your data", icon: Info },
     ],
   },
 ];
@@ -126,7 +124,7 @@ export function Navbar() {
           </Link>
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="app-sidebar-group">
-              <div className="app-sidebar-title">{group.title}</div>
+              <div className={`app-sidebar-title${group.flagship ? " app-sidebar-title-flagship" : ""}`}>{group.title}</div>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = active === item.href;
@@ -181,7 +179,7 @@ export function Navbar() {
           <nav className="app-drawer" aria-label="Main navigation (menu)">
             {NAV_GROUPS.map((group) => (
               <div key={group.title} style={{ marginTop: "0.6rem" }}>
-                <div className="app-sidebar-title">{group.title}</div>
+                <div className={`app-sidebar-title${group.flagship ? " app-sidebar-title-flagship" : ""}`}>{group.title}</div>
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = active === item.href;

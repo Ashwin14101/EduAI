@@ -3,15 +3,23 @@
 import React, { useEffect, useState } from "react";
 import { OneNoteTutorWorkspace } from "@/components/onenote/OneNoteTutorWorkspace";
 
-/** Learn: the board where the AI teacher writes. A question from the home page or top bar arrives as ?q=. */
+interface LaunchParams {
+  question: string;
+  lecture: boolean;
+}
+
+/**
+ * Learn: the board where the AI teacher writes.
+ * ?q= carries a question from the home page or top bar. ?mode=lecture starts the hands-free lecture at once.
+ */
 export default function LearnPage() {
-  const [question, setQuestion] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<LaunchParams | null>(null);
 
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q");
-    setQuestion(q ?? "");
+    const sp = new URLSearchParams(window.location.search);
+    setLaunch({ question: sp.get("q") ?? "", lecture: sp.get("mode") === "lecture" });
   }, []);
 
-  if (question === null) return null;
-  return <OneNoteTutorWorkspace key={question} initialPrompt={question} />;
+  if (launch === null) return null;
+  return <OneNoteTutorWorkspace key={launch.question} initialPrompt={launch.question} autoLecture={launch.lecture} />;
 }

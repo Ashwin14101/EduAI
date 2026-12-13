@@ -7,8 +7,9 @@ All tables share the project's ``Base`` but are created explicitly at startup (s
 from __future__ import annotations
 
 import datetime
+from typing import cast
 
-from sqlalchemy import Date, DateTime, Integer, String, Text
+from sqlalchemy import Date, DateTime, Integer, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.core.database import Base
@@ -80,10 +81,10 @@ class MentorReflection(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
-MENTOR_TABLES = [
-    MentorProfile.__table__,
-    MentorExamPlan.__table__,
-    MentorStudyDay.__table__,
-    MentorGoal.__table__,
-    MentorReflection.__table__,
+MENTOR_TABLES: list[Table] = [
+    cast(Table, MentorProfile.__table__),
+    cast(Table, MentorExamPlan.__table__),
+    cast(Table, MentorStudyDay.__table__),
+    cast(Table, MentorGoal.__table__),
+    cast(Table, MentorReflection.__table__),
 ]

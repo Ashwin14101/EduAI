@@ -28,6 +28,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { INK_COLORS, InkAction, InkState, InkTool, SizeLevel } from "@/components/onenote/inkStore";
+import { STUDIO } from "@/components/onenote/studioTheme";
 
 export const ZOOM_MIN = 60;
 export const ZOOM_MAX = 160;
@@ -45,9 +46,6 @@ export interface OneNoteRibbonProps {
   canRedo: boolean;
   pageInkCount: number;
 }
-
-const ACCENT = "#7719aa";
-const BORDER = "#d2d0ce";
 
 /** The size level that matches the current pen thickness. */
 function currentSizeLevel(width: number): SizeLevel {
@@ -86,7 +84,11 @@ export function OneNoteRibbon({ ink, dispatch, page, zoom, onZoom, showPages, on
   );
 
   return (
-    <div role="toolbar" aria-label="Board tools" style={{ display: "flex", flexWrap: "wrap", alignItems: "stretch", background: "#f3f2f1", borderBottom: `1px solid ${BORDER}` }}>
+    <div
+      role="toolbar"
+      aria-label="Board tools"
+      style={{ display: "flex", flexWrap: "wrap", alignItems: "stretch", background: STUDIO.chrome, borderBottom: `1px solid ${STUDIO.chromeBorder}` }}
+    >
       {/* 1. Tools */}
       <div style={groupStyle}>
         {tool("select", "Select and move ink", "Select", <MousePointer2 size={18} />)}
@@ -115,11 +117,11 @@ export function OneNoteRibbon({ ink, dispatch, page, zoom, onZoom, showPages, on
                 width: "22px",
                 height: "22px",
                 borderRadius: "50%",
-                border: ink.penColor === c.value ? `2px solid ${ACCENT}` : `1px solid ${BORDER}`,
+                border: ink.penColor === c.value ? `2px solid ${STUDIO.accentBright}` : `1px solid ${STUDIO.chromeBorder}`,
                 background: c.value,
                 padding: 0,
                 cursor: "pointer",
-                boxShadow: ink.penColor === c.value ? "0 0 0 2px #ffffff inset" : "none",
+                boxShadow: ink.penColor === c.value ? `0 0 0 2px ${STUDIO.chrome} inset` : "none",
               }}
             />
           ))}
@@ -180,7 +182,7 @@ const groupStyle: React.CSSProperties = {
   alignItems: "center",
   gap: "4px",
   padding: "6px 10px",
-  borderRight: `1px solid ${BORDER}`,
+  borderRight: `1px solid ${STUDIO.chromeBorder}`,
 };
 
 const labelStyle: React.CSSProperties = { fontSize: "11px", lineHeight: 1, marginTop: "3px", whiteSpace: "nowrap" };
@@ -194,11 +196,11 @@ function toolStyle(active: boolean, disabled = false): React.CSSProperties {
     alignItems: "center",
     justifyContent: "center",
     padding: "4px 6px",
-    borderRadius: "6px",
-    border: active ? `1px solid ${ACCENT}` : "1px solid transparent",
-    background: active ? "#ead7f5" : "transparent",
-    color: disabled ? "#a19f9d" : active ? ACCENT : "#201f1e",
+    borderRadius: "8px",
+    border: active ? `1px solid ${STUDIO.accent}` : "1px solid transparent",
+    background: active ? STUDIO.accentSoft : "transparent",
+    color: disabled ? STUDIO.textDisabled : active ? STUDIO.accentBright : STUDIO.text,
     cursor: disabled ? "default" : "pointer",
-    fontFamily: "'Segoe UI', system-ui, sans-serif",
+    fontFamily: "var(--font-sans)",
   };
 }

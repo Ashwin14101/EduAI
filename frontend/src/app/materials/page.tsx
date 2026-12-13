@@ -17,6 +17,9 @@ import { MentorHeader } from "@/components/mentor/MentorUi";
 import {
   ingestMaterialFile,
   IngestedPackResult,
+  clearUploadedMaterials,
+  deleteMaterial,
+  isUploadedPack,
   listMaterials,
   PackSummary,
   searchMaterialChunks,
@@ -91,21 +94,36 @@ export default function MaterialsPage() {
     }
   };
 
-  const handleClearAllNotes = async () => {
-    if (!confirm("Are you sure you want to clear all uploaded notes? This action cannot be undone.")) {
-      return;
-    }
+  /** Delete one note. Works for uploads and for featured packs; the server decides what is allowed. */
+  const handleDeletePack = async (pack: PackSummary) => {
+    if (!confirm(`Delete "${pack.title}"? It will be removed from your library.`)) return;
     try {
-      // Call DELETE endpoint to clear all material packs
-      const response = await fetch("/api/v1/materials/clear", { method: "DELETE" });
-      if (response.ok) {
-        setPacks([]);
-        setActivePackId("");
-        setSearchResults([]);
-        setHasSearched(false);
-      }
+      await deleteMaterial(pack.pack_id);
+      const remaining = packs.filter((p) => p.pack_id !== pack.pack_id);
+      setPacks(remaining);
+      if (activePackId === pack.pack_id) setActivePackId(remaining[0]?.pack_id ?? "");
+      setSearchResults([]);
+      setHasSearched(false);
     } catch {
-      alert("Failed to clear notes. Please try again.");
+      alert("Could not delete this note. Please try again.");
+    }
+  };
+
+  /** Delete only the student's uploads. Featured (curated) packs are never removed by this action. */
+  const handleClearUploads = async () => {
+    const uploadCount = packs.filter(isUploadedPack).length;
+    if (uploadCount === 0) return;
+    const noun = uploadCount === 1 ? "upload" : "uploads";
+    if (!confirm(`Delete your ${uploadCount} ${noun}? Featured curated packs are kept.`)) return;
+    try {
+      await clearUploadedMaterials();
+      const remaining = packs.filter((p) => !isUploadedPack(p));
+      setPacks(remaining);
+      if (!remaining.some((p) => p.pack_id === activePackId)) setActivePackId(remaining[0]?.pack_id ?? "");
+      setSearchResults([]);
+      setHasSearched(false);
+    } catch {
+      alert("Could not clear your uploads. Please try again.");
     }
   };
 
@@ -247,14 +265,14 @@ export default function MaterialsPage() {
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <Link
-                  href={`/explain?q=${encodeURIComponent(`Explain ${compiledResult.title} on the OneNote board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
                   className="btn btn-primary"
                   style={{ borderRadius: "999px" }}
                 >
                   Write on OneNote AI <ArrowRight size={14} />
                 </Link>
                 <Link
-                  href={`/?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
                   className="btn btn-teal"
                   style={{ borderRadius: "999px" }}
                 >
@@ -300,37 +318,37 @@ export default function MaterialsPage() {
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                 <Search size={18} color="var(--teal)" />
                 <h2 className="font-serif" style={{ fontSize: "1.45rem", fontWeight: 400 }}>
-                  Your Uploaded Notes ({packs.length})
+                  Notes library ({packs.length})
                 </h2>
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {packs.length > 0 && (
+                {packs.some(isUploadedPack) && (
                   <button
-                    onClick={handleClearAllNotes}
+                    onClick={handleClearUploads}
                     className="btn"
                     style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", border: "1px solid rgba(239, 68, 68, 0.3)" }}
                   >
-                    Clear All Notes
+                    Clear my uploads (keep featured)
                   </button>
                 )}
                 {activePackId && (
                   <>
                     <Link
-                      href={`/?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&lecture=1`}
+                      href={`/learn?q=${encodeURIComponent(packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack")}&pack=${encodeURIComponent(activePackId)}&mode=lecture`}
                       className="btn btn-primary"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
                       <Play size={13} /> Full Lesson
                     </Link>
                     <Link
-                      href={`/explain?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the OneNote board`)}&pack=${encodeURIComponent(activePackId)}`}
+                      href={`/learn?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the board`)}&pack=${encodeURIComponent(activePackId)}`}
                       className="btn"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", borderColor: "rgba(0, 212, 184, 0.35)" }}
                     >
                       Write on OneNote AI <ArrowRight size={13} />
                     </Link>
                     <Link
-                      href={`/?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
+                      href={`/learn?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
                       className="btn btn-teal"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
@@ -348,35 +366,60 @@ export default function MaterialsPage() {
             </div>
           ) : (
             <>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {packs.map((p) => {
-                  const selected = p.pack_id === activePackId;
-                  return (
-                    <button
-                      key={p.pack_id}
-                      onClick={() => {
-                        setActivePackId(p.pack_id);
-                        setSearchResults([]);
-                        setHasSearched(false);
-                      }}
-                      style={{
-                        padding: "9px 14px",
-                        borderRadius: "10px",
-                        border: selected ? "1px solid var(--teal)" : "1px solid var(--border)",
-                        background: selected ? "var(--teal-soft)" : "rgba(255,255,255,0.025)",
-                        color: selected ? "var(--teal)" : "var(--fg)",
-                        fontSize: "0.86rem",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      {p.title}{" "}
-                      <span style={{ opacity: 0.7, fontSize: "0.78rem" }}>({p.total_chunks} pages/sections)</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {[
+                { key: "uploads", label: "Your uploads", items: packs.filter(isUploadedPack), removable: true },
+                { key: "featured", label: "Featured curated packs", items: packs.filter((p) => !isUploadedPack(p)), removable: false },
+              ].map((group) =>
+                group.items.length === 0 ? null : (
+                  <div key={group.key} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <h3 id={`pack-group-${group.key}`} style={{ fontSize: "0.76rem", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--fg-muted)", fontWeight: 700 }}>
+                      {group.label} ({group.items.length})
+                    </h3>
+                    <div role="group" aria-labelledby={`pack-group-${group.key}`} style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      {group.items.map((p) => {
+                        const selected = p.pack_id === activePackId;
+                        return (
+                          <div key={p.pack_id} style={{ display: "inline-flex", alignItems: "stretch" }}>
+                            <button
+                              onClick={() => {
+                                setActivePackId(p.pack_id);
+                                setSearchResults([]);
+                                setHasSearched(false);
+                              }}
+                              aria-pressed={selected}
+                              style={{
+                                padding: "9px 14px",
+                                borderRadius: group.removable ? "10px 0 0 10px" : "10px",
+                                border: selected ? "1px solid var(--accent)" : "1px solid var(--border)",
+                                background: selected ? "var(--accent-soft)" : "rgba(255,255,255,0.025)",
+                                color: selected ? "var(--accent-bright)" : "var(--fg)",
+                                fontSize: "0.86rem",
+                                fontWeight: 500,
+                                cursor: "pointer",
+                                textAlign: "left",
+                              }}
+                            >
+                              {p.title}{" "}
+                              <span style={{ opacity: 0.7, fontSize: "0.78rem" }}>({p.total_chunks} pages/sections)</span>
+                            </button>
+                            {group.removable ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePack(p)}
+                                aria-label={`Delete ${p.title}`}
+                                title="Delete this upload"
+                                style={{ padding: "0 11px", borderRadius: "0 10px 10px 0", border: "1px solid var(--border)", borderLeft: "none", background: "rgba(239, 68, 68, 0.08)", color: "#fca5a5", cursor: "pointer", fontWeight: 700, fontSize: "1rem" }}
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ),
+              )}
 
               <form onSubmit={handleSearch} style={{ display: "flex", gap: "10px" }}>
                 <input

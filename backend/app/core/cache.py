@@ -68,6 +68,14 @@ class CacheLayer:
         """Retrieve a cached ConceptPack, or None if missing."""
         return await self.get_json(PACK_KEY.format(pack_id=pack_id))
 
+    def forget(self, key: str) -> None:
+        """Drop one key from the in-process L0 cache (Redis copies expire by TTL)."""
+        self._l0_memory.pop(key, None)
+
+    def clear(self) -> None:
+        """Drop every in-process L0 entry. Redis copies expire by TTL, so this never blocks."""
+        self._l0_memory.clear()
+
 
 # Singleton — imported by other modules; import never fails
 cache = CacheLayer()

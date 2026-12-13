@@ -11,21 +11,25 @@ import datetime
 import io
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from pypdf import PdfReader
 from sqlalchemy import delete, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.concepts.dag_validator import validate_dag
 from backend.app.concepts.latex_validator import validate_and_sanitize_text
-from backend.app.core.cache import cache
+from backend.app.core.cache import PACK_KEY, cache
 from backend.app.core.database import async_session_factory
 from backend.app.db.models import ConceptPackChunk, ConceptPackRecord
 
 # In-memory fallback registry when DB is unavailable during offline dev/testing
 _IN_MEMORY_PACKS: dict[str, dict[str, Any]] = {}
+
+# source_type values written by compile_uploaded_material. Anything else is a curated pack.
+UPLOADED_SOURCE_TYPES: tuple[str, ...] = ("byo_pdf", "byo_markdown")
 
 
 def _clean_text(text: str) -> str:
@@ -259,8 +263,8 @@ async def generate_embeddings(texts: list[str]) -> list[list[float]]:
 
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.post(
-                f"{settings.omnioroute_base_url}/embeddings",
-                headers={"Authorization": f"Bearer {settings.omnioroute_api_key}"},
+                f"{settings.OMNIROUTE_BASE_URL}/embeddings",
+                headers={"Authorization": f"Bearer {settings.OMNIROUTE_API_KEY}"},
                 json={"input": texts, "model": "text-embedding-3-small"},
             )
             resp.raise_for_status()
@@ -645,7 +649,7 @@ async def delete_all_packs() -> dict[str, Any]:
             # Delete all chunks first (foreign key constraint)
             await session.execute(delete(ConceptPackChunk))
             # Delete all pack records
-            result = await session.execute(delete(ConceptPackRecord))
+            result = cast("CursorResult[Any]", await session.execute(delete(ConceptPackRecord)))
             deleted_count = result.rowcount or 0
             await session.commit()
     except (SQLAlchemyError, OSError, RuntimeError):
@@ -658,5 +662,81 @@ async def delete_all_packs() -> dict[str, Any]:
         "status": "success",
         "deleted_count": deleted_count,
         "message": f"Cleared {deleted_count} ConceptPacks and all cached data",
+    }
+
+
+async def delete_pack(pack_id: str) -> bool:
+    """Delete one uploaded ConceptPack from memory, Postgres and the Tier 0 cache.
+
+    Curated (featured) packs are never deleted here. Returns False when no uploaded
+    pack with this id exists anywhere, so the API can answer 404.
+    """
+    in_memory_pack = _IN_MEMORY_PACKS.get(pack_id)
+    in_memory = in_memory_pack is not None and in_memory_pack.get("source_type") in UPLOADED_SOURCE_TYPES
+    if in_memory:
+        _IN_MEMORY_PACKS.pop(pack_id, None)
+        cache.forget(PACK_KEY.format(pack_id=pack_id))
+
+    deleted_rows = 0
+    try:
+        async with async_session_factory() as session:
+            uploaded_in_db = (
+                await session.execute(
+                    select(ConceptPackRecord.pack_id).where(
+                        ConceptPackRecord.pack_id == pack_id,
+                        ConceptPackRecord.source_type.in_(UPLOADED_SOURCE_TYPES),
+                    )
+                )
+            ).scalars().all()
+            if uploaded_in_db:
+                await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+                result = cast(
+                    "CursorResult[Any]",
+                    await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id == pack_id)),
+                )
+                deleted_rows = result.rowcount or 0
+            await session.commit()
+    except (SQLAlchemyError, OSError, RuntimeError):
+        pass  # Database offline: the in-memory copy, if any, is already gone
+
+    if deleted_rows > 0:
+        cache.forget(PACK_KEY.format(pack_id=pack_id))
+    return in_memory or deleted_rows > 0
+
+
+async def delete_uploaded_packs() -> dict[str, Any]:
+    """Delete only the packs a student uploaded. Curated (featured) packs are never touched."""
+    uploaded_memory_ids = [pid for pid, p in _IN_MEMORY_PACKS.items() if p.get("source_type") in UPLOADED_SOURCE_TYPES]
+    for pid in uploaded_memory_ids:
+        _IN_MEMORY_PACKS.pop(pid, None)
+        cache.forget(PACK_KEY.format(pack_id=pid))
+
+    db_ids: list[str] = []
+    try:
+        async with async_session_factory() as session:
+            db_ids = list(
+                (
+                    await session.execute(
+                        select(ConceptPackRecord.pack_id).where(ConceptPackRecord.source_type.in_(UPLOADED_SOURCE_TYPES))
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if db_ids:
+                await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id.in_(db_ids)))
+                await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id.in_(db_ids)))
+                for pid in db_ids:
+                    cache.forget(PACK_KEY.format(pack_id=pid))
+            await session.commit()
+    except (SQLAlchemyError, OSError, RuntimeError):
+        pass  # Database offline: only in-memory uploads could be removed
+
+    removed = sorted(set(uploaded_memory_ids) | set(db_ids))
+    return {
+        "status": "success",
+        "deleted_count": len(removed),
+        "deleted_pack_ids": removed,
+        "kept": "curated packs are never deleted by this action",
     }
 

@@ -997,7 +997,7 @@ svg {
   color: var(--fg);
   font-weight: 600;
   background: rgba(119, 25, 170, 0.22);
-  box-shadow: inset 3px 0 0 #a855f7;
+  box-shadow: inset 3px 0 0 #fbbf24;
 }
 .app-sidebar-foot {
   display: flex;
@@ -1146,8 +1146,8 @@ svg {
   cursor: pointer;
 }
 .login-tabs button[aria-selected="true"] {
-  background: #7719aa;
-  color: #fff;
+  background: #f59e0b;
+  color: #1a1305;
 }
 .login-card h1 {
   font-family: var(--font-serif);
@@ -1179,7 +1179,7 @@ svg {
   outline: none;
 }
 .login-field input:focus {
-  border-color: #a855f7;
+  border-color: #fbbf24;
   box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.18);
 }
 .login-password {
@@ -1218,8 +1218,8 @@ svg {
   padding: 12px;
   border: none;
   border-radius: 11px;
-  background: linear-gradient(135deg, #a855f7, #7719aa);
-  color: #fff;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #1a1305;
   font-weight: 700;
   font-size: 0.98rem;
   cursor: pointer;
@@ -1320,8 +1320,8 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #a855f7, #7719aa);
-  color: #fff;
+  background: linear-gradient(135deg, #fbbf24, #00d4b8);
+  color: #1a1305;
   font-weight: 700;
   font-size: 0.85rem;
 }
@@ -1340,8 +1340,9 @@ svg {
   cursor: pointer;
 }
 .app-topbar-btn-primary {
-  background: #7719aa;
-  border-color: #9333ea;
+  background: #f59e0b;
+  border-color: #fbbf24;
+  color: #1a1305;
 }
 
 /* ---- Home page ---- */
@@ -1406,8 +1407,8 @@ svg {
   padding: 11px 18px;
   border: none;
   border-radius: 10px;
-  background: #7719aa;
-  color: #fff;
+  background: #f59e0b;
+  color: #1a1305;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1852,4 +1853,210 @@ svg {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--fg-muted);
+}
+
+/* ---------------------------------------------------------------------------
+ * Learn board (studio layout)
+ * The board takes the full height, the tutor rail sits beside it, and the
+ * writing controls float over the sheet so they never push it down.
+ * ------------------------------------------------------------------------- */
+
+.app-content-studio {
+  min-height: 100dvh;
+}
+.app-topbar-studio {
+  font-size: 0.82rem;
+  color: var(--fg-muted);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+/* Flagship pillars: the heading carries a gold marker so the four main areas stand out. */
+.app-sidebar-title-flagship {
+  color: var(--accent-bright);
+}
+.app-sidebar-title-flagship::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* Board + tutor rail side by side; stacked below 1024px. */
+@media (max-width: 1023px) {
+  .learn-stage {
+    flex-direction: column;
+  }
+  .learn-rail {
+    width: 100% !important;
+  }
+}
+
+.learn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 17, 25, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--fg);
+  font-size: 0.8rem;
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.6);
+  z-index: 4;
+}
+.learn-pill-preparing {
+  pointer-events: none;
+  color: var(--fg-muted);
+}
+.learn-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--fg);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.learn-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.learn-pill-danger {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.5);
+}
+.learn-pulse-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--teal);
+  animation: learnPulse 1.1s ease-in-out infinite;
+}
+@keyframes learnPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.7);
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learn-pulse-dot {
+    animation: none;
+  }
+}
+
+.learn-chip {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.learn-chip:hover {
+  background: rgba(245, 158, 11, 0.2);
+}
+.learn-outline-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--fg);
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+.learn-outline-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.learn-outline-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.learn-pill-btn:focus-visible,
+.learn-chip:focus-visible,
+.learn-outline-item:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* Home: the one-click live lecture beside Start */
+.home-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.home-lecture-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 212, 184, 0.45);
+  background: rgba(0, 212, 184, 0.12);
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.home-lecture-btn:hover {
+  background: rgba(0, 212, 184, 0.2);
+}
+.home-cta-hint {
+  font-size: 0.82rem;
+  color: var(--fg-muted);
+}
+
+/* Save as PDF: print only the sheet, full height, without the ribbon or the page list. */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .board-print-root,
+  .board-print-root * {
+    visibility: visible !important;
+  }
+  .board-print-root {
+    position: absolute !important;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  .board-print-root .no-print,
+  .board-print-root [role="toolbar"],
+  .board-print-root nav {
+    display: none !important;
+  }
+  .board-print-root .board-scroll {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
 }

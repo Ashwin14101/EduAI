@@ -371,6 +371,13 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
+    // Render only while the tile is on screen.
+    let onScreen = true;
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      onScreen = entry?.isIntersecting ?? true;
+    });
+    visibilityObserver.observe(container);
+
     let rafId = 0;
     let elapsed = 0;
     let smoothedMouth = 0;
@@ -432,11 +439,13 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
       character.lowerLip.position.y = -0.09 - open * 0.05;
       character.lowerLip.visible = open > 0.08;
 
-      renderer.render(scene, camera);
+      // Skip the GPU work while the tile is scrolled away or hidden, so the board keeps its frame budget.
+      if (onScreen) renderer.render(scene, camera);
     };
     animate();
 
     return () => {
+      visibilityObserver.disconnect();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       renderer.dispose();

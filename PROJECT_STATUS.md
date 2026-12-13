@@ -1,7 +1,7 @@
 # EduAI — Persona Educator — Project Status (`PROJECT_STATUS.md`)
 
 **Project:** **EduAI — Persona Educator** (`v3.0 Final` — Multi-Subject Continuous Agentic AI Educator with Cue-Synced Interactive Board, `turn_epoch` Resumable Streaming, BYO-Material Compiler, Cognitive-Load/Faded-Example Pedagogy, & OmniRoute Hedged Cost Control)
-**Current Phase:** Demo-Ready Release — Unified 1-Board Endless OneNote AI Educator (`/`, `/explain`), Progressive Stylus Pen Animation, Hands-Free 1-Hr Streaming Lecture Prefetch (`nextSubtopic` + `cursorY`), & Verified Suite (`197/197` pytest + `ruff` + `mypy` + `tsc` + Chrome E2E)
+**Current Phase:** Demo-Ready Release — Unified 1-Board Endless OneNote AI Educator (`/`, `/explain`), Progressive Stylus Pen Animation, Hands-Free 1-Hr Streaming Lecture Prefetch (`nextSubtopic` + `cursorY`), & Verified Suite (`217/217` pytest + `ruff` + `mypy` + `tsc` + `next build` + 29/29 browser checks; see `DEMO_RUNBOOK.md`)
 
 ---
 

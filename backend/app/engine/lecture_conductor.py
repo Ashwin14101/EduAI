@@ -872,7 +872,7 @@ def _generate_doubt_board_strokes(lines: list[LineAnnotation], step_label: str) 
     return strokes
 
 
-def _generate_handwriting_points(text: str, line_number: int) -> list[dict]:
+def _generate_handwriting_points(text: str, line_number: float) -> list[dict]:
     """Generate realistic handwriting points for text rendering on Excalidraw."""
     points = []
     x_start = 50
@@ -880,13 +880,13 @@ def _generate_handwriting_points(text: str, line_number: int) -> list[dict]:
     char_width = 12
     char_height = 20
 
-    x = x_start
+    x: float = x_start
     y = y_base
     t = 0
 
     for char in text:
         if char == " ":
-            x += char_width * 0.5
+            x += char_width * 0.5  # half-width gap, so x is fractional from here on
             continue
         if char == "\n":
             x = x_start
@@ -972,7 +972,7 @@ async def stream_live_board_strokes(
                 "size": 28,
                 "color": "#ffb700",
             })
-        steps_to_stream = [BoardStep(step_number=1, narration=beat.narration_script, ops=[BoardOp(**op) for op in fallback_ops])]
+        steps_to_stream = [BoardStep(step_number=1, narration=beat.narration_script, ops=[BoardOp.model_validate(op) for op in fallback_ops])]
 
     for step in steps_to_stream:
         step_dict = step.model_dump()

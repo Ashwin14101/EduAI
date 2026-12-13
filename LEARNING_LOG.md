@@ -134,3 +134,11 @@ const limit = i === currentStepIndex ? animatedOpCount : step.ops.length;
 **Gotcha**: a chunk boundary can split a page across two chunks, so a failing page can make two chunks fail. Tests compute the expected failures from the same chunking instead of hard-coding a count.  
 **Gotcha**: pypdf text loses sub- and superscripts, so model formulas are checked for LaTeX syntax only, not for correctness.  
 **Verification**: ✅ `pytest` 34 passed (PDF + topic explainer), ✅ `mypy --strict` clean on the new module, ✅ `ruff` clean, ✅ `tsc --noEmit`, ✅ Playwright upload and board write-out with no page errors.
+
+---
+
+**Concept Mastered**: Why a UI guard is not a security boundary, and why a single `create_all` can silently drop half a schema.  
+**Core Mechanism**: `Base.metadata.create_all` runs every table in one transaction. `concept_pack_chunks` uses the pgvector `Vector` type, so on a server without the `vector` extension the whole batch rolls back. The lifespan then logs nothing and starts in degraded mode, creating only the mentor and auth tables.  
+**Gotcha**: the app never runs `CREATE EXTENSION vector`, so a fresh Postgres needs it set up by hand before the first start (see `DEMO_RUNBOOK.md` pre-flight).  
+**Gotcha**: the materials UI only showed × on uploads, but `delete_pack` accepted any pack id. The API now refuses curated packs (404), and a test pins that behaviour.  
+**Verification**: ✅ `pytest backend/tests tests` 217 passed (JUnit), ✅ `ruff check backend tests` clean, ✅ `mypy backend/app` clean on 82 files, ✅ `tsc --noEmit`, ✅ `next build`, ✅ 29/29 browser checks on the production build.

@@ -24,6 +24,8 @@ export function AppTopBar() {
 
   const current = pathname === "/" ? "Home" : NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === activeHref(pathname))?.label ?? "EduAI";
   const initial = user ? (user.display_name || user.email)[0]?.toUpperCase() : "";
+  // On the Learn board the tutor's own top bar already has the question box, so this bar stays a status strip.
+  const studio = pathname === "/learn";
 
   return (
     <header className="app-desktop-topbar">
@@ -33,25 +35,29 @@ export function AppTopBar() {
         <strong>{current}</strong>
       </div>
 
-      <form
-        className="app-topbar-ask"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (question.trim().length < 2) return;
-          router.push(`/learn?q=${encodeURIComponent(question.trim())}`);
-          setQuestion("");
-        }}
-      >
-        <Search size={15} aria-hidden="true" />
-        <input
-          type="text"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask a topic to learn…"
-          aria-label="Ask a topic to learn"
-          maxLength={300}
-        />
-      </form>
+      {studio ? (
+        <span className="app-topbar-studio">Studio · handwritten board</span>
+      ) : (
+        <form
+          className="app-topbar-ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (question.trim().length < 2) return;
+            router.push(`/learn?q=${encodeURIComponent(question.trim())}`);
+            setQuestion("");
+          }}
+        >
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="text"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Ask a topic to learn…"
+            aria-label="Ask a topic to learn"
+            maxLength={300}
+          />
+        </form>
+      )}
 
       <div className="app-topbar-right">
         <span className="app-status" title={online ? "AI tutor is connected" : "AI tutor is offline"}>
