@@ -42,7 +42,8 @@ type TtsPayload = {
   word_cues: WordCue[];
 };
 
-const MAX_TTS_CACHE = 24;
+const MAX_TTS_CACHE = 40;
+const MAX_TTS_CHARS = 1650;
 const MAX_PRELOAD_IN_FLIGHT = 2;
 const ttsPromiseCache = new Map<string, Promise<TtsPayload>>();
 const ttsDurationCache = new Map<string, number>();
@@ -119,9 +120,12 @@ function fetchSpeechCached(clipped: string, voice: string): Promise<TtsPayload> 
   const key = `${voice}|${clipped}`;
   const hit = ttsPromiseCache.get(key);
   if (hit) return hit;
-  const req = synthesizeSpeechApi(clipped, "-16%", voice)
+  const req = synthesizeSpeechApi(clipped, "-12%", voice)
     .then((res) => {
-      if (res.audio_data_url) {
+      if (!res.audio_data_url) {
+        // Never cache a transient null audio fallback so retry / next playback can synthesize neural voice
+        ttsPromiseCache.delete(key);
+      } else {
         probeAudioDurationMs(key, res.audio_data_url);
       }
       return res;
@@ -138,11 +142,44 @@ function fetchSpeechCached(clipped: string, voice: string): Promise<TtsPayload> 
   return req;
 }
 
-/** Pre-synthesize TTS audio + WordBoundary cues through a bounded 2-slot FIFO queue. */
+export function sanitizeForSpeech(raw: string): string {
+  let s = raw.trim();
+  if (!s) return "";
+  s = s
+    .replace(/\$\$?/g, " ")
+    .replace(/\\\[|\\\]|\\\(|\\\)/g, " ")
+    .replace(/\\+text\{([^}]*)\}/g, "$1")
+    .replace(/\\+frac\{([^}]*)\}\{([^}]*)\}/g, "$1 over $2")
+    .replace(/\\+sqrt\{([^}]*)\}/g, "square root of $1")
+    .replace(/\\+vec\{([^}]*)\}/g, "vector $1")
+    .replace(/\\+hat\{([^}]*)\}/g, "$1 hat")
+    .replace(/\\+bar\{([^}]*)\}/g, "$1 bar")
+    .replace(/\\+(times|cdot)\b/g, " times ")
+    .replace(/\\+div\b/g, " divided by ")
+    .replace(/\\+pm\b/g, " plus or minus ")
+    .replace(/\\+leq?\b/g, " less than or equal to ")
+    .replace(/\\+geq?\b/g, " greater than or equal to ")
+    .replace(/\\+neq?\b/g, " not equal to ")
+    .replace(/\\+approx\b/g, " approximately ")
+    .replace(/\\+(to|rightarrow|Rightarrow)\b/g, " to ")
+    .replace(/\\+infty\b/g, " infinity ")
+    .replace(/\\+([a-zA-Z]+)/g, " $1 ")
+    .replace(/\^2\b/g, " squared")
+    .replace(/\^3\b/g, " cubed")
+    .replace(/\^\{([^}]*)\}/g, " to the power $1")
+    .replace(/_\{([^}]*)\}/g, " $1")
+    .replace(/[{}]/g, " ")
+    .replace(/\\/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s;
+}
+
+/** Pre-synthesize TTS audio + WordBoundary cues through a bounded 2-slot FIFO queue (exact cache key match!). */
 export function preloadTutorSpeech(text: string, _speed = 1, voice = "en-US-AndrewNeural"): void {
-  const clean = text.trim();
+  const clean = sanitizeForSpeech(text);
   if (!clean) return;
-  const clipped = clean.slice(0, 700);
+  const clipped = clean.slice(0, MAX_TTS_CHARS);
   const key = `${voice}|${clipped}`;
   if (ttsPromiseCache.has(key)) return;
   const runJob = () => {
@@ -187,7 +224,7 @@ export function stopBrowserAudio(audio: HTMLAudioElement | null): void {
 }
 
 export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): SpeechHandle {
-  const clean = text.trim();
+  const clean = sanitizeForSpeech(text);
   const speed = Math.max(0.6, Math.min(2.2, opts.speed ?? 1));
   if (!clean || opts.muted) {
     const meta: SpeechStartMeta = { wordCues: [], durationMs: 0, mode: "silent" };
@@ -223,8 +260,12 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
     if (cancelled || pulseTimer !== null) return;
     opts.onSpeakingChange?.(true);
     pulseTimer = window.setInterval(() => {
-      opts.onEnergy?.(0.25 + Math.random() * 0.55);
-    }, 95);
+      if (cancelled || (activeAudio && (activeAudio.paused || activeAudio.ended))) {
+        opts.onEnergy?.(0.04);
+        return;
+      }
+      opts.onEnergy?.(0.28 + Math.random() * 0.52);
+    }, 85);
   };
 
   const emitStart = (meta: SpeechStartMeta) => {
@@ -258,10 +299,11 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
   };
 
   const promise = (async () => {
-    const clipped = clean.slice(0, 700);
+    const clipped = clean.slice(0, MAX_TTS_CHARS);
     const estDurationMs = Math.max(1500, Math.round((clipped.split(/\s+/).length * 440) / speed));
-    const safetyMs = Math.max(4000, Math.min(28000, Math.round((clipped.length * 105) / speed)));
+    const safetyMs = Math.max(5000, Math.min(55000, Math.round((clipped.length * 115) / speed)));
 
+    let audioPlayedOk = false;
     try {
       const voice = opts.voice || "en-US-AndrewNeural";
       const res = await fetchSpeechCached(clipped, voice);
@@ -292,18 +334,18 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
             activeDurationMs = knownDurMs;
           }
         };
-        await new Promise<void>((resolve) => {
+        audioPlayedOk = await new Promise<boolean>((resolve) => {
           let settled = false;
-          const finish = () => {
+          const finish = (ok = true) => {
             if (settled) return;
             settled = true;
             resolver = null;
-            resolve();
+            resolve(ok);
           };
-          resolver = finish;
-          safetyTimer = window.setTimeout(finish, Math.max(safetyMs, Math.round(lastCueMs / speed) + 1500));
-          audio.onended = finish;
-          audio.onerror = finish;
+          resolver = () => finish(true);
+          safetyTimer = window.setTimeout(() => finish(true), Math.max(safetyMs, Math.round(lastCueMs / speed) + 2500));
+          audio.onended = () => finish(true);
+          audio.onerror = () => finish(false);
           const onBegin = () => {
             if (cancelled || settled || activeAudioGen !== myAudioGen) return;
             audio.playbackRate = speed;
@@ -325,20 +367,24 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
               onBegin();
             })
             .catch(() => {
-              if (!cancelled && !settled) {
-                emitStart({ wordCues, durationMs: estDurationMs, mode: "silent" });
-              }
-              finish();
+              // Autoplay or audio sink blocked: fall through to browser SpeechSynthesis so voice is NEVER skipped!
+              finish(false);
             });
         });
-        cleanup();
-        return;
+        if (audioPlayedOk) {
+          cleanup();
+          return;
+        }
+        if (safetyTimer !== null) {
+          window.clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
       }
     } catch {
       // Fallback seamlessly to browser SpeechSynthesis below
     }
 
-    if (!cancelled && typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (!cancelled && activeAudioGen === myAudioGen && typeof window !== "undefined" && "speechSynthesis" in window) {
       await new Promise<void>((resolve) => {
         let settled = false;
         const finish = () => {
@@ -348,8 +394,9 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
           resolve();
         };
         resolver = finish;
+        window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(clipped);
-        utter.rate = Math.min(2.2, Math.max(0.8, speed * 1.02));
+        utter.rate = Math.min(2.2, Math.max(0.8, speed * 1.0));
         safetyTimer = window.setTimeout(finish, safetyMs);
         utter.onstart = () => {
           if (!cancelled && !settled) {
@@ -361,6 +408,7 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
         utter.onerror = finish;
         if (!cancelled) {
           window.speechSynthesis.speak(utter);
+          window.speechSynthesis.resume();
         } else {
           finish();
         }
@@ -376,6 +424,7 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
       const now = performance.now();
       const wallElapsed = startClockMs > 0 ? Math.round(now - startClockMs) : 0;
       if (activeAudio && audioStarted && !activeAudio.paused && !activeAudio.ended) {
+        // activeAudio.currentTime is media-timeline seconds; divide by speed for real wall-adjusted elapsed ms
         const curAudioMs = Math.round((activeAudio.currentTime * 1000) / speed);
         if (curAudioMs > lastAudioMs) {
           lastAudioMs = curAudioMs;
@@ -383,12 +432,14 @@ export function startTutorSpeech(text: string, opts: SpeakTutorOptions = {}): Sp
           maxElapsedMs = Math.max(maxElapsedMs, curAudioMs);
           return maxElapsedMs;
         }
-        // If audio clock stalls on a device/headless sink, fall back smoothly to monotonic wall progress
-        if (lastAudioAdvanceWallMs > 0 && now - lastAudioAdvanceWallMs > 180) {
+        // Only fall back to wall clock if HTMLAudio genuinely stalls (>350ms), never before audio begins
+        if (lastAudioAdvanceWallMs > 0 && now - lastAudioAdvanceWallMs > 350) {
           maxElapsedMs = Math.max(maxElapsedMs, wallElapsed);
           return maxElapsedMs;
         }
+        return maxElapsedMs;
       }
+      if (!startResolved) return 0;
       maxElapsedMs = Math.max(maxElapsedMs, wallElapsed);
       return maxElapsedMs;
     },

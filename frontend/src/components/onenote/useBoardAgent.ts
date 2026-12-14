@@ -15,13 +15,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOARD_W, estimateItemWriteMs } from "@/components/onenote/inkStore";
 import { wrapNoteLines } from "@/components/onenote/boardTools";
+import { reviewFlashcardApi } from "@/lib/api";
 import {
   BoardAgentDoneMeta,
   BoardAgentStep,
   BoardToolCall,
   ExplainLevel,
+  PartCheckpointResponse,
+  PartFlashcard,
+  evaluatePartMastery,
+  fetchPartCheckpoint,
   streamBoardAgent,
 } from "@/lib/explainApi";
+import type { ActivePartCheckpoint } from "@/components/onenote/PartMasteryPanel";
 import {
   SpeechHandle,
   SpeechStartMeta,
@@ -30,8 +36,8 @@ import {
   startTutorSpeech,
 } from "@/lib/speechPlayer";
 
-const STEP_SETTLE_MS = 60;
-const MAX_LECTURE_PARTS = 40;
+const STEP_SETTLE_MS = 650;
+const MAX_LECTURE_PARTS = 60;
 
 export interface BoardAgentOptions {
   pageIndex: number;
@@ -84,7 +90,16 @@ export interface BoardAgentState {
   stepsExecutedCount: number;
   lastToolLog: string[];
   sectionFocusY: number | null;
+  flashcards: PartFlashcard[];
+  masteredCardIds: string[];
+  activeCheckpoint: ActivePartCheckpoint | null;
+  generatingCheckpoint: boolean;
+  agentThinkingNote: string;
   jumpToSection: (y: number) => void;
+  toggleCardMastered: (cardId: string) => void;
+  submitCheckpointAnswer: (answer: string, opts: BoardAgentOptions) => Promise<void>;
+  requestSimplerRemediation: (opts: BoardAgentOptions) => Promise<void>;
+  continueToNextPart: (opts: BoardAgentOptions) => void;
   mouthEnergyRef: React.MutableRefObject<number>;
   askAgent: (prompt: string, opts: BoardAgentOptions, displayLabel?: string) => Promise<void>;
   startContinuousLecture: (opts: ContinuousLectureOptions) => Promise<void>;
@@ -210,60 +225,17 @@ function callToSpokenPhrase(call: BoardToolCall): string {
   return "";
 }
 
-/** Break any multi-line note or multi-concept step into sequential audio+stroke beats (preserving diagrams together). */
+/** Keep each teacher step cohesive with its rich spoken narration (only split explicit multiline note lines vertically so board layout stays crisp, without discarding or repeating narration). */
 function expandStepForSync(step: BoardAgentStep): BoardAgentStep[] {
   const expandedCalls = expandLineCalls(step.tool_calls);
-  if (expandedCalls.length <= 1) {
-    return [{ ...step, tool_calls: expandedCalls }];
-  }
-
-  const shapeCount = expandedCalls.filter(
-    (c) => c.tool === "draw_shape" || c.tool === "draw_arrow" || c.tool === "draw_path"
-  ).length;
-  // Cohesive visual diagrams/plots (multiple shapes/arrows/paths) stay grouped under the step narration
-  if (shapeCount >= 2 && expandedCalls.some((c) => c.tool === "draw_arrow" || c.tool === "draw_path")) {
-    return [{ ...step, tool_calls: expandedCalls }];
-  }
-
-  const units: BoardToolCall[][] = [];
-  for (const call of expandedCalls) {
-    const isContent = call.tool === "write_text" || call.tool === "write_note" || call.tool === "write_math";
-    if (isContent || units.length === 0) {
-      units.push([call]);
-    } else {
-      // Attach trailing underline/border rect onto the content item it decorates
-      units[units.length - 1].push(call);
-    }
-  }
-
-  // Never leave a short heading + underline stranded alone on Beat 1 when a note/formula follows
-  const normalizedUnits =
-    units.length >= 2 &&
-    units[0][0]?.tool === "write_text" &&
-    String(units[0][0].args.text ?? "").length <= 75 &&
-    units[1].some((c) => c.tool === "write_note" || c.tool === "write_math" || c.tool === "write_text")
-      ? [units[0].concat(units[1]), ...units.slice(2)]
-      : units;
-
-  if (normalizedUnits.length <= 1) {
-    return [{ ...step, tool_calls: expandedCalls }];
-  }
-
-  return normalizedUnits.map((unitCalls, idx) => {
-    if (idx === 0) {
-      return { ...step, tool_calls: unitCalls };
-    }
-    const contentCall = unitCalls.find(
-      (c) => c.tool === "write_text" || c.tool === "write_note" || c.tool === "write_math"
-    );
-    const spoken = contentCall ? callToSpokenPhrase(contentCall) : "";
-    return {
-      ...step,
-      title: spoken ? spoken.slice(0, 80) : step.title,
-      narration: spoken || step.narration,
-      tool_calls: unitCalls,
-    };
-  });
+  const fallbackNarration =
+    step.narration && step.narration.trim()
+      ? step.narration
+      : expandedCalls
+          .map(callToSpokenPhrase)
+          .filter(Boolean)
+          .join(". ");
+  return [{ ...step, narration: fallbackNarration, tool_calls: expandedCalls }];
 }
 
 function readBoardSnapshot(): { items: Array<Record<string, unknown>>; bottomY: number } {
@@ -288,6 +260,18 @@ function nextTranscriptId(): string {
   return `tr-${transcriptSeq}`;
 }
 
+function extractStepNotes(steps: BoardAgentStep[]): string[] {
+  return steps.slice(0, 10).map((s) => {
+    const snippets = s.tool_calls
+      .filter((c) => c.tool === "write_note" || c.tool === "write_text" || c.tool === "write_math")
+      .map((c) => String(c.args.text ?? c.args.latex ?? "").trim())
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(" | ");
+    return `${s.title}: ${snippets || s.narration}`.slice(0, 240);
+  });
+}
+
 export function useBoardAgent(): BoardAgentState {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
@@ -310,6 +294,11 @@ export function useBoardAgent(): BoardAgentState {
   const [stepsExecutedCount, setStepsExecutedCount] = useState(0);
   const [lastToolLog, setLastToolLog] = useState<string[]>([]);
   const [sectionFocusY, setSectionFocusY] = useState<number | null>(null);
+  const [flashcards, setFlashcards] = useState<PartFlashcard[]>([]);
+  const [masteredCardIds, setMasteredCardIds] = useState<string[]>([]);
+  const [activeCheckpoint, setActiveCheckpoint] = useState<ActivePartCheckpoint | null>(null);
+  const [generatingCheckpoint, setGeneratingCheckpoint] = useState(false);
+  const [agentThinkingNote, setAgentThinkingNote] = useState("");
 
   const mouthEnergyRef = useRef<number>(0.05);
   const abortRef = useRef<AbortController | null>(null);
@@ -339,6 +328,32 @@ export function useBoardAgent(): BoardAgentState {
   const latestCursorYRef = useRef<number>(96);
   const prefetchedPartRef = useRef<InFlightPart | null>(null);
   const pendingSummaryRef = useRef<string>("");
+  const masteryGateResolveRef = useRef<(() => void) | null>(null);
+  const activeCheckpointRef = useRef<ActivePartCheckpoint | null>(null);
+
+  const updateActiveCheckpoint = useCallback((next: ActivePartCheckpoint | null) => {
+    activeCheckpointRef.current = next;
+    setActiveCheckpoint(next);
+  }, []);
+
+  const mergePartFlashcards = useCallback((incoming: PartFlashcard[]) => {
+    if (!incoming.length) return;
+    setFlashcards((prev) => {
+      const incomingPart = incoming[0].part_number;
+      const kept = prev.filter((c) => c.part_number !== incomingPart);
+      return [...kept, ...incoming];
+    });
+  }, []);
+
+  const toggleCardMastered = useCallback((cardId: string) => {
+    setMasteredCardIds((prev) => {
+      const willBeMastered = !prev.includes(cardId);
+      if (cardId.startsWith("card_")) {
+        void reviewFlashcardApi(cardId, willBeMastered ? 4 : 1).catch(() => undefined);
+      }
+      return willBeMastered ? [...prev, cardId] : prev.filter((x) => x !== cardId);
+    });
+  }, []);
 
   const stopSpeech = useCallback(() => {
     speechHandleRef.current?.cancel();
@@ -480,13 +495,17 @@ export function useBoardAgent(): BoardAgentState {
           const narration = nextStep.narration || "";
           const speech = speakNarration(narration);
 
-          // Wait until real audio playback begins (0ms if prefetched; 2.1s cap so cold TTS still catches Step 1)
+          // Wait until real audio playback genuinely begins first (up to 7.5s for cold TTS) so Ashwin ALWAYS speaks in sync with his pen!
           let startMeta: SpeechStartMeta = { wordCues: [], durationMs: 0, mode: "silent" };
           if (narration.trim() && voiceEnabledRef.current && !fastForwardRef.current && isSessionActive(runSessionId)) {
             startMeta = await Promise.race([
               speech.started,
-              waitMs(2100).then((): SpeechStartMeta => ({ wordCues: [], durationMs: 0, mode: "silent" })),
+              waitMs(7500).then((): SpeechStartMeta => ({ wordCues: [], durationMs: 0, mode: "silent" })),
             ]);
+            // Natural teacher lead-in: voice begins speaking 120ms before pen touches paper
+            if (startMeta.mode !== "silent" && isSessionActive(runSessionId) && !fastForwardRef.current) {
+              await waitMs(120);
+            }
           }
           if (!isSessionActive(runSessionId)) {
             stopSpeech();
@@ -503,13 +522,28 @@ export function useBoardAgent(): BoardAgentState {
               c.tool === "draw_shape" &&
               (c.args.shape === "line" || c.args.shape === "rect")
           );
-          const weights = toolCalls.map((c, idx) => {
-            const raw = Math.round(estimateCallWriteMs(c) / speed);
+          // Proportionally distribute pen writing across the ACTUAL spoken audio duration so pen & voice stay locked together!
+          const naturalCallMs = toolCalls.map((c, idx) => {
             if (isDecor[idx]) {
-              return Math.min(620, Math.max(280, raw));
+              return Math.round((c.args.shape === "line" ? 420 : 620) / speed);
             }
-            return Math.max(400, raw);
+            if (c.tool === "draw_shape") {
+              return Math.round((c.args.shape === "line" ? 750 : 1250) / speed);
+            }
+            if (c.tool === "draw_arrow" || c.tool === "draw_path") {
+              return Math.round(Math.max(850, Math.min(2200, estimateCallWriteMs(c) * 0.9)) / speed);
+            }
+            if (c.tool === "write_text" || c.tool === "write_note") {
+              const chars = String(c.args.text ?? "").replace(/\s+/g, "").length;
+              return Math.round(Math.max(1100, Math.min(6800, chars * 82)) / speed);
+            }
+            if (c.tool === "write_math") {
+              const vis = String(c.args.latex ?? "").replace(/\\[a-zA-Z]+/g, "X").replace(/[{}^_\s]/g, "").length;
+              return Math.round(Math.max(1400, Math.min(6200, vis * 115 + 500)) / speed);
+            }
+            return Math.round(Math.max(800, Math.min(2400, estimateCallWriteMs(c))) / speed);
           });
+          const weights = naturalCallMs.map((ms, idx) => (isDecor[idx] ? Math.max(180, Math.round(ms * 0.45)) : Math.max(320, ms)));
           const initialDurationMs = startMeta.durationMs;
 
           for (let i = 0; i < toolCalls.length; i++) {
@@ -517,28 +551,30 @@ export function useBoardAgent(): BoardAgentState {
             await waitIfPaused(runSessionId);
             if (!isSessionActive(runSessionId)) break;
 
-            const liveAudioDur = initialDurationMs > 0 ? initialDurationMs : speech.getDurationMs();
+            const liveAudioDur = speech.getDurationMs() > 0 ? speech.getDurationMs() : initialDurationMs;
             const remainingWeight = weights.slice(i).reduce((a, b) => a + b, 0) || weights[i] || 1;
+            const minReadableMs = Math.round((isDecor[i] ? 260 : 650) / speed);
             let drawMs: number;
             if (fastForwardRef.current) {
               drawMs = 80;
-            } else if (isDecor[i]) {
-              drawMs = Math.min(680, weights[i]);
             } else if (liveAudioDur > 0 && !speech.isFinished()) {
-              const remainingAudio = Math.max(500, Math.round(liveAudioDur * 0.97) - speech.getElapsedMs());
-              drawMs = Math.max(550, Math.round((remainingAudio * weights[i]) / remainingWeight));
+              // Target finishing the last pen stroke at ~92% of the spoken narration so voice & handwriting conclude together
+              const targetEndMs = Math.round(liveAudioDur * 0.92);
+              const remainingAudio = Math.max(minReadableMs, targetEndMs - speech.getElapsedMs());
+              const audioShare = Math.round((remainingAudio * weights[i]) / remainingWeight);
+              drawMs = isDecor[i]
+                ? Math.min(naturalCallMs[i], Math.max(minReadableMs, audioShare))
+                : Math.max(minReadableMs, Math.min(Math.round(naturalCallMs[i] * 1.85), audioShare));
             } else {
-              drawMs = Math.max(550, weights[i]);
+              drawMs = naturalCallMs[i];
             }
-
-            const totalDurationMs = liveAudioDur;
 
             const slotStartElapsed = speech.getElapsedMs();
             const bridge = typeof window !== "undefined" ? window.eduBoard : undefined;
             if (bridge) {
               const argsWithClock = fastForwardRef.current
                 ? call.args
-                : { ...call.args, animateMs: Math.max(550, drawMs - 20) };
+                : { ...call.args, animateMs: Math.max(240, drawMs - 25) };
               const result = bridge.run(call.tool, argsWithClock);
               setLastToolLog((prev) => [...prev.slice(-14), `${call.tool}: ${result.message}`]);
             }
@@ -557,9 +593,10 @@ export function useBoardAgent(): BoardAgentState {
                 lastTick = now;
 
                 const elapsedAudio = speech.getElapsedMs() - slotStartElapsed;
+                // Wait for the visual pen stroke to actually finish (`waitedMs >= drawMs`), allowing at most a tiny 60ms audio trim so strokes never overlap in OneNoteBoard's queue
                 if (waitedMs >= drawMs) break;
-                if (!speech.isFinished() && totalDurationMs > 0 && elapsedAudio >= drawMs) break;
-                await waitMs(Math.min(35, Math.max(15, drawMs - waitedMs)));
+                if (!speech.isFinished() && liveAudioDur > 0 && elapsedAudio >= drawMs && waitedMs >= drawMs - 60) break;
+                await waitMs(Math.min(30, Math.max(14, drawMs - waitedMs)));
               }
             }
           }
@@ -629,6 +666,9 @@ export function useBoardAgent(): BoardAgentState {
     resumeResolveRef.current?.();
     nextStepResolveRef.current?.();
     playbackDoneResolveRef.current?.();
+    masteryGateResolveRef.current?.();
+    masteryGateResolveRef.current = null;
+    setGeneratingCheckpoint(false);
     resetSpeechPreloadQueue();
     stopSpeech();
     if (typeof window !== "undefined" && window.eduBoard) {
@@ -710,15 +750,113 @@ export function useBoardAgent(): BoardAgentState {
     }
   }, []);
 
-  const buildLecturePartPrompt = useCallback((topic: string, partNumber: number, subtopic: string): string => {
-    if (partNumber === 1 && !subtopic) {
-      return `Begin a comprehensive, in-depth live handwritten OneNote lecture on "${topic}". Start with Part 1: core intuition, governing formulas, clear notes, and a first concrete worked example.`;
-    }
-    if (subtopic) {
-      return `Continue the live lecture on "${topic}" — Part ${partNumber}: ${subtopic}. Write right below on this same OneNote sheet with complete derivations, clear handwritten notes, and a worked example.`;
-    }
-    return `Continue the live lecture on "${topic}" — Part ${partNumber}: advance naturally to the next deeper mathematical derivation, worked edge-case example, or practical synthesis right below on this same OneNote sheet.`;
+  const buildLecturePartPrompt = useCallback(
+    (topic: string, partNumber: number, subtopic: string, hasPack?: boolean): string => {
+      if (hasPack) {
+        return `Teach Part ${partNumber}${subtopic ? ` (${subtopic})` : ""} of the uploaded PDF/slides "${topic}" slide by slide in exact order. Do NOT give vague 1-sentence summaries: unpack every single term, session capability, execution trace step, diagram node, and line of code on each slide in 5–8 thorough, simple everyday-English sentences with a concrete real-world example, while writing clear self-contained bullets, verbatim code/traces, and connected diagrams compactly on the board.`;
+      }
+      if (partNumber === 1 && !subtopic) {
+        return `Begin a comprehensive, crystal-clear live handwritten OneNote lecture on "${topic}". Teach Part 1 step by step with crisp slide-grade clarity and deep plain-English explanation (5–8 spoken sentences per step unpacking every term with a concrete real-world example): clear self-contained bullets, a concrete execution trace or real code/equation (never fake math!), a clean connected diagram where helpful, and practical takeaways.`;
+      }
+      if (subtopic) {
+        return `Continue the live lecture on "${topic}" — Part ${partNumber}: ${subtopic}. Teach every point step by step right below on this same OneNote sheet with crisp self-contained bullets, concrete examples/code/traces, and 5–8 thorough plain-English spoken sentences per step.`;
+      }
+      return `Continue the live lecture on "${topic}" — Part ${partNumber}: advance naturally to the next deeper mechanism, concrete worked trace/example, failure modes, and practical synthesis right below on this same OneNote sheet in thorough plain-English detail.`;
+    },
+    []
+  );
+
+  const waitForMasteryGate = useCallback(async (mySessionId: number) => {
+    if (cancelRunRef.current || mySessionId !== sessionIdRef.current) return;
+    await new Promise<void>((resolve) => {
+      masteryGateResolveRef.current = resolve;
+    });
+    masteryGateResolveRef.current = null;
   }, []);
+
+  /** Stream a doubt explanation or targeted remediation onto the board WITHOUT destroying the active Part / Lecture state. */
+  const streamInlineSection = useCallback(
+    async (promptText: string, opts: BoardAgentOptions, displayStudentText?: string): Promise<void> => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      queueRef.current = [];
+      streamDoneRef.current = true;
+      pausedRef.current = false;
+      setIsPaused(false);
+      fastForwardRef.current = false;
+      setFastForwardActive(false);
+      stopSpeech();
+      resumeResolveRef.current?.();
+      nextStepResolveRef.current?.();
+      if (activeLoopPromiseRef.current) {
+        await activeLoopPromiseRef.current.catch(() => undefined);
+      }
+
+      const activeRunId = sessionIdRef.current;
+      cancelRunRef.current = false;
+      streamDoneRef.current = false;
+      setIsStreaming(true);
+
+      if (displayStudentText) {
+        setTranscript((prev) => [...prev.slice(-60), { id: nextTranscriptId(), role: "student", text: displayStudentText }]);
+      }
+
+      const snap = readBoardSnapshot();
+      const startY = snap.bottomY > 140 ? snap.bottomY + 110 : 96;
+      setSectionFocusY(startY);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const playbackPromise = drainPlaybackQueue(activeRunId);
+
+      try {
+        await streamBoardAgent(
+          {
+            prompt: promptText,
+            board_items: snap.items.slice(-28),
+            page_index: opts.pageIndex,
+            level: opts.level,
+            active_pack_id: opts.activePackId || null,
+            history: historyRef.current.slice(-6),
+            verify_math: true,
+            cursor_y: startY,
+          },
+          {
+            signal: controller.signal,
+            onStep: (step) => {
+              if (cancelRunRef.current || activeRunId !== sessionIdRef.current) return;
+              enqueueStep(step, currentPartRef.current || undefined);
+              setStepsReceived((prev) => [...prev, step]);
+            },
+            onDone: (meta) => {
+              if (activeRunId !== sessionIdRef.current) return;
+              streamDoneRef.current = true;
+              setIsStreaming(false);
+              latestCursorYRef.current = Math.max(latestCursorYRef.current, snap.bottomY, meta.cursorY);
+              historyRef.current = [
+                ...historyRef.current.slice(-5),
+                { role: "assistant", content: meta.summary },
+              ];
+            },
+            onError: (detail) => {
+              streamDoneRef.current = true;
+              setIsStreaming(false);
+              setErrorMessage(detail);
+            },
+          }
+        );
+      } catch (err) {
+        streamDoneRef.current = true;
+        setIsStreaming(false);
+        if (!cancelRunRef.current) {
+          setErrorMessage(err instanceof Error ? err.message : "Could not write clarification on the board.");
+        }
+      } finally {
+        streamDoneRef.current = true;
+        await playbackPromise;
+      }
+    },
+    [drainPlaybackQueue, enqueueStep, stopSpeech]
+  );
 
   const startPartPrefetch = useCallback(
     (partNumber: number, subtopic: string, cursorY: number, mySessionId: number) => {
@@ -754,7 +892,7 @@ export function useBoardAgent(): BoardAgentState {
 
       void streamBoardAgent(
         {
-          prompt: buildLecturePartPrompt(cfg.topic, partNumber, subtopic),
+          prompt: buildLecturePartPrompt(cfg.topic, partNumber, subtopic, Boolean(cfg.activePackId)),
           board_items: [],
           page_index: cfg.pageIndex,
           level: cfg.level,
@@ -826,6 +964,8 @@ export function useBoardAgent(): BoardAgentState {
         setSectionFocusY(sectionY);
 
         const partLabel = subtopic || (partNum === 1 ? cfg.topic : `Part ${partNum}`);
+        updateActiveCheckpoint(null);
+        setAgentThinkingNote(`Teaching Part ${partNum} (${partLabel}) in full detail on the board…`);
         setLectureSections((prev) => {
           const others = prev.filter((s) => s.partNumber !== partNum);
           return [...others, { partNumber: partNum, title: partLabel, status: "writing" as const, startY: sectionY }].sort(
@@ -842,6 +982,33 @@ export function useBoardAgent(): BoardAgentState {
         }
 
         let partMeta: BoardAgentDoneMeta | null = null;
+        const partStepsCollected: BoardAgentStep[] = [];
+        const checkpointHolder: { promise: Promise<PartCheckpointResponse | null> | null } = { promise: null };
+
+        const kickOffCheckpoint = (meta: BoardAgentDoneMeta) => {
+          setGeneratingCheckpoint(true);
+          setAgentThinkingNote(`Synthesizing & saving Part ${partNum} flashcards, weekly goals & mastery test…`);
+          checkpointHolder.promise = fetchPartCheckpoint({
+            topic: cfg.topic,
+            part_number: partNum,
+            part_title: partLabel,
+            level: cfg.level,
+            summary: meta.summary,
+            step_notes: extractStepNotes(partStepsCollected),
+            next_subtopic: meta.nextSubtopic,
+            active_pack_id: cfg.activePackId || null,
+          })
+            .then((cp) => {
+              if (mySessionId === sessionIdRef.current && !cancelRunRef.current) {
+                mergePartFlashcards(cp.flashcards);
+              }
+              return cp;
+            })
+            .catch(() => null)
+            .finally(() => {
+              if (mySessionId === sessionIdRef.current) setGeneratingCheckpoint(false);
+            });
+        };
 
         if (existingPrefetch && !existingPrefetch.error) {
           // Consume already-prefetched (or mid-stream) steps with zero inter-part wait!
@@ -851,6 +1018,7 @@ export function useBoardAgent(): BoardAgentState {
             while (consumed < existingPrefetch.steps.length) {
               const st = existingPrefetch.steps[consumed];
               consumed += 1;
+              partStepsCollected.push(st);
               enqueueStep(st, partNum);
               setStepsReceived((prev) => [...prev, st]);
               setStatusMessage(`Part ${partNum} · Step ${consumed}: ${st.title}`);
@@ -889,6 +1057,7 @@ export function useBoardAgent(): BoardAgentState {
               ...historyRef.current.slice(-5),
               { role: "assistant", content: `Part ${partNum} (${partLabel}): ${partMeta.summary}` },
             ];
+            kickOffCheckpoint(partMeta);
             if (partNum < MAX_LECTURE_PARTS) {
               startPartPrefetch(partNum + 1, partMeta.nextSubtopic, nextCur, mySessionId);
             }
@@ -906,7 +1075,7 @@ export function useBoardAgent(): BoardAgentState {
             let stepCount = 0;
             await streamBoardAgent(
               {
-                prompt: buildLecturePartPrompt(cfg.topic, partNum, subtopic),
+                prompt: buildLecturePartPrompt(cfg.topic, partNum, subtopic, Boolean(cfg.activePackId)),
                 board_items: partNum === 1 ? snap.items : snap.items.slice(-28),
                 page_index: cfg.pageIndex,
                 level: cfg.level,
@@ -922,6 +1091,7 @@ export function useBoardAgent(): BoardAgentState {
                 onStep: (step) => {
                   if (cancelRunRef.current || mySessionId !== sessionIdRef.current) return;
                   stepCount += 1;
+                  partStepsCollected.push(step);
                   enqueueStep(step, partNum);
                   setStepsReceived((prev) => [...prev, step]);
                   setStatusMessage(`Part ${partNum} · Step ${stepCount}: ${step.title}`);
@@ -938,6 +1108,7 @@ export function useBoardAgent(): BoardAgentState {
                     ...historyRef.current.slice(-5),
                     { role: "assistant", content: `Part ${partNum} (${partLabel}): ${meta.summary}` },
                   ];
+                  kickOffCheckpoint(meta);
                   // Kick off background prefetch of Part k+1 while Part k is still writing & speaking!
                   if (lectureActiveRef.current && !cancelRunRef.current && partNum < MAX_LECTURE_PARTS) {
                     startPartPrefetch(partNum + 1, meta.nextSubtopic, nextCur, mySessionId);
@@ -972,9 +1143,15 @@ export function useBoardAgent(): BoardAgentState {
 
         const resolvedMeta = partMeta as BoardAgentDoneMeta | null;
         if (!resolvedMeta) break;
-        if (partNum >= 3 && !resolvedMeta.nextSubtopic.trim()) break;
+
+        // Silently finish saving flashcards & weekly goals in the background without blocking or cluttering the board
+        const cp = checkpointHolder.promise ? await checkpointHolder.promise : null;
+        const effectiveNextSub = (cp?.next_subtopic || resolvedMeta.nextSubtopic || "").trim();
+
+        if (cancelRunRef.current || !lectureActiveRef.current || mySessionId !== sessionIdRef.current) break;
+        if (!effectiveNextSub && (Boolean(cfg.activePackId) || partNum >= 3)) break;
         cursorY = Math.max(latestCursorYRef.current, readBoardSnapshot().bottomY);
-        subtopic = resolvedMeta.nextSubtopic;
+        subtopic = effectiveNextSub;
         partNum += 1;
 
         if (partNum <= MAX_LECTURE_PARTS && !autoWriteRef.current) {
@@ -988,7 +1165,17 @@ export function useBoardAgent(): BoardAgentState {
         setStatusMessage(`Completed full lecture on "${lectureOptsRef.current?.topic ?? ""}".`);
       }
     },
-    [buildLecturePartPrompt, drainPlaybackQueue, enqueueStep, startPartPrefetch, waitForNextClick]
+    [
+      buildLecturePartPrompt,
+      drainPlaybackQueue,
+      enqueueStep,
+      mergePartFlashcards,
+      speakNarration,
+      startPartPrefetch,
+      updateActiveCheckpoint,
+      waitForMasteryGate,
+      waitForNextClick,
+    ]
   );
 
   const startContinuousLecture = useCallback(
@@ -1018,6 +1205,9 @@ export function useBoardAgent(): BoardAgentState {
       setErrorMessage("");
       pendingSummaryRef.current = "";
       historyRef.current = [];
+      setFlashcards([]);
+      setMasteredCardIds([]);
+      updateActiveCheckpoint(null);
 
       setTranscript((prev) => [
         ...prev.slice(-60),
@@ -1046,6 +1236,17 @@ export function useBoardAgent(): BoardAgentState {
       }
 
       const mySessionId = ++sessionIdRef.current;
+      const partNum = 1;
+      const topicTitle = (displayLabel || prompt).slice(0, 120);
+      currentPartRef.current = partNum;
+      setCurrentPartNumber(partNum);
+      setLectureTopic(topicTitle);
+      lectureOptsRef.current = {
+        topic: topicTitle,
+        pageIndex: opts.pageIndex,
+        level: opts.level,
+        activePackId: opts.activePackId || null,
+      };
       cancelRunRef.current = false;
       fastForwardRef.current = false;
       setFastForwardActive(false);
@@ -1054,7 +1255,11 @@ export function useBoardAgent(): BoardAgentState {
       queueRef.current = [];
       setIsPaused(false);
       setErrorMessage("");
-      setStatusMessage("Ashwin is reading your question & thinking…");
+      setStatusMessage("Ashwin is reading your question & planning Part 1 in detail…");
+      setAgentThinkingNote(`Teaching Part 1 (${topicTitle}) thoroughly & tracking comprehension…`);
+      updateActiveCheckpoint(null);
+      setFlashcards([]);
+      setMasteredCardIds([]);
       setStepsReceived([]);
       setStepsExecutedCount(0);
       setLastToolLog([]);
@@ -1068,11 +1273,14 @@ export function useBoardAgent(): BoardAgentState {
       ]);
 
       const snap = readBoardSnapshot();
-      const startY = snap.bottomY > 140 ? snap.bottomY + 120 : 96;
+      const startY = snap.items.length > 0 ? snap.bottomY + 64 : 96;
       setSectionFocusY(startY);
       const controller = new AbortController();
       abortRef.current = controller;
       const playbackPromise = drainPlaybackQueue(mySessionId);
+      const collectedSteps: BoardAgentStep[] = [];
+      let doneMeta: BoardAgentDoneMeta | null = null;
+      const checkpointHolder: { promise: Promise<PartCheckpointResponse | null> | null } = { promise: null };
 
       try {
         let stepCount = 0;
@@ -1092,7 +1300,8 @@ export function useBoardAgent(): BoardAgentState {
             onStep: (step) => {
               if (cancelRunRef.current || mySessionId !== sessionIdRef.current) return;
               stepCount += 1;
-              enqueueStep(step);
+              collectedSteps.push(step);
+              enqueueStep(step, partNum);
               setStepsReceived((prev) => [...prev, step]);
               if (stepCount === 1 && !runningLoopRef.current) {
                 setStatusMessage(`Preparing Step 1: ${step.title}`);
@@ -1100,9 +1309,11 @@ export function useBoardAgent(): BoardAgentState {
             },
             onDone: (meta) => {
               if (mySessionId !== sessionIdRef.current) return;
+              doneMeta = meta;
               streamDoneRef.current = true;
               setIsStreaming(false);
               latestCursorYRef.current = Math.max(snap.bottomY, meta.cursorY);
+              latestNextSubtopicRef.current = meta.nextSubtopic;
               if (!cancelRunRef.current) {
                 if (runningLoopRef.current || queueRef.current.length > 0) {
                   pendingSummaryRef.current = meta.summary;
@@ -1114,6 +1325,28 @@ export function useBoardAgent(): BoardAgentState {
                   { role: "user", content: displayLabel || prompt },
                   { role: "assistant", content: meta.summary },
                 ];
+                setGeneratingCheckpoint(true);
+                setAgentThinkingNote("Synthesizing & saving Part 1 flashcards, weekly goals & mastery test…");
+                checkpointHolder.promise = fetchPartCheckpoint({
+                  topic: topicTitle,
+                  part_number: 1,
+                  part_title: topicTitle,
+                  level: opts.level,
+                  summary: meta.summary,
+                  step_notes: extractStepNotes(collectedSteps),
+                  next_subtopic: meta.nextSubtopic,
+                  active_pack_id: opts.activePackId || null,
+                })
+                  .then((cp) => {
+                    if (mySessionId === sessionIdRef.current && !cancelRunRef.current) {
+                      mergePartFlashcards(cp.flashcards);
+                    }
+                    return cp;
+                  })
+                  .catch(() => null)
+                  .finally(() => {
+                    if (mySessionId === sessionIdRef.current) setGeneratingCheckpoint(false);
+                  });
               }
             },
             onError: (detail) => {
@@ -1137,8 +1370,17 @@ export function useBoardAgent(): BoardAgentState {
         streamDoneRef.current = true;
         await playbackPromise;
       }
+
+      if (!cancelRunRef.current && mySessionId === sessionIdRef.current && doneMeta) {
+        const cp = checkpointHolder.promise ? await checkpointHolder.promise : null;
+        if (cp && !cancelRunRef.current && mySessionId === sessionIdRef.current) {
+          const resolvedMeta = doneMeta as BoardAgentDoneMeta;
+          latestNextSubtopicRef.current = (cp.next_subtopic || resolvedMeta.nextSubtopic || "").trim();
+          setStatusMessage(cp.saved_records_summary || resolvedMeta.summary);
+        }
+      }
     },
-    [drainPlaybackQueue, enqueueStep, stop]
+    [drainPlaybackQueue, enqueueStep, mergePartFlashcards, stop, updateActiveCheckpoint]
   );
 
   const interruptOrAsk = useCallback(
@@ -1146,20 +1388,142 @@ export function useBoardAgent(): BoardAgentState {
       const question = rawQuestion.trim();
       if (!question) return;
 
-      // Stop any active lecture and answer only the student's question cleanly on the board.
-      if (lectureActiveRef.current && lectureOptsRef.current) {
-        const topic = lectureOptsRef.current.topic;
-        await askAgent(
-          `Student asked during "${topic}": "${question}". Answer ONLY this question clearly and concisely by hand on the board.`,
-          opts,
-          question
-        );
+      // Asking a question in the chat NEVER creates a new "Part II / Part III" — answer it directly inline right below on the board!
+      const activeTopicName = lectureOptsRef.current?.topic || lectureTopic;
+      const contextualPrompt =
+        activeTopicName && activeTopicName.toLowerCase() !== question.toLowerCase()
+          ? `Quick student doubt (while studying "${activeTopicName}"): "${question}". IMPORTANT: Do NOT create a new "Part II" or "Part III" or new lecture chapter! Write a short, direct, highlighted inline note right below at Next Clean Writing Y (e.g. "${question.replace(/\?+$/, "")} means ...") explaining ONLY this exact term/question in simple everyday English (1-2 crisp steps).`
+          : question;
+
+      await askAgent(contextualPrompt, opts, question);
+    },
+    [askAgent, lectureTopic]
+  );
+
+  const submitCheckpointAnswer = useCallback(
+    async (rawAnswer: string, opts: BoardAgentOptions) => {
+      const cp = activeCheckpointRef.current;
+      const answer = rawAnswer.trim();
+      if (!cp || !answer) return;
+
+      updateActiveCheckpoint({ ...cp, status: "evaluating" });
+      setAgentThinkingNote(`Evaluating your Part ${cp.partNumber} explanation…`);
+      setTranscript((prev) => [...prev.slice(-60), { id: nextTranscriptId(), role: "student", text: answer, partNumber: cp.partNumber }]);
+
+      try {
+        const res = await evaluatePartMastery({
+          topic: cp.topic,
+          part_number: cp.partNumber,
+          part_title: cp.partTitle,
+          level: opts.level,
+          part_summary: cp.partSummary,
+          check_question: cp.checkQuestion,
+          student_answer: answer,
+          attempt_number: cp.attemptNumber,
+        });
+
+        setAgentThinkingNote(res.agent_thought);
+        setTranscript((prev) => [
+          ...prev.slice(-60),
+          { id: nextTranscriptId(), role: "tutor", title: res.understood ? `Part ${cp.partNumber} Mastered` : `Part ${cp.partNumber} Coaching`, text: res.spoken_feedback, partNumber: cp.partNumber },
+        ]);
+
+        if (res.understood) {
+          updateActiveCheckpoint({
+            ...cp,
+            status: "mastered",
+            lastDiagnosis: res.diagnosis,
+            masteryScore: res.mastery_score,
+            agentThought: res.agent_thought,
+            savedRecordsSummary: res.saved_records_summary || cp.savedRecordsSummary,
+          });
+          setStatusMessage(`Part ${cp.partNumber} mastered (${res.mastery_score}%)!`);
+          const fb = speakNarration(res.spoken_feedback);
+          await fb.done;
+          // Auto-advance active Continuous Lecture gate once mastered!
+          if (masteryGateResolveRef.current) {
+            masteryGateResolveRef.current();
+          }
+          return;
+        }
+
+        // Student did NOT fully understand Part k yet -> write targeted visual remediation on the board & re-check!
+        updateActiveCheckpoint({
+          ...cp,
+          status: "remediating",
+          lastDiagnosis: res.diagnosis,
+          masteryScore: res.mastery_score,
+          agentThought: res.agent_thought,
+        });
+        setStatusMessage(`Re-explaining Part ${cp.partNumber} gap clearly on the board…`);
+        const fb = speakNarration(res.spoken_feedback);
+        await fb.done;
+
+        if (res.remediation_board_prompt) {
+          await streamInlineSection(res.remediation_board_prompt, opts);
+        }
+
+        const nextQ = res.follow_up_question || cp.checkQuestion;
+        updateActiveCheckpoint({
+          ...cp,
+          status: "awaiting_answer",
+          checkQuestion: nextQ,
+          quickOptions: res.follow_up_options.length > 0 ? res.follow_up_options : cp.quickOptions,
+          attemptNumber: cp.attemptNumber + 1,
+          lastDiagnosis: res.diagnosis,
+          masteryScore: res.mastery_score,
+          agentThought: `Remediation complete — re-checking Part ${cp.partNumber} understanding (Check #${cp.attemptNumber + 1}).`,
+          savedRecordsSummary: res.saved_records_summary || cp.savedRecordsSummary,
+        });
+        setAgentThinkingNote(`Remediation complete — let's verify Part ${cp.partNumber} clicked now!`);
+        setStatusMessage(`Check #${cp.attemptNumber + 1}: Verify Part ${cp.partNumber} understanding.`);
+        void speakNarration(nextQ).done;
+      } catch (err) {
+        updateActiveCheckpoint({ ...cp, status: "awaiting_answer" });
+        setErrorMessage(err instanceof Error ? err.message : "Could not evaluate answer.");
+      }
+    },
+    [speakNarration, streamInlineSection, updateActiveCheckpoint]
+  );
+
+  const requestSimplerRemediation = useCallback(
+    async (opts: BoardAgentOptions) => {
+      await submitCheckpointAnswer("I am confused — please re-explain simpler with a visual example", opts);
+    },
+    [submitCheckpointAnswer]
+  );
+
+  const continueToNextPart = useCallback(
+    (opts: BoardAgentOptions) => {
+      const cp = activeCheckpointRef.current;
+      updateActiveCheckpoint(null);
+      stopSpeech();
+      if (masteryGateResolveRef.current) {
+        masteryGateResolveRef.current();
         return;
       }
+      // Started from single Explain (Part 1) -> seamlessly transition into Continuous Lecture at Part 2!
+      const nextPart = (cp?.partNumber ?? 1) + 1;
+      const topic = cp?.topic || lectureOptsRef.current?.topic || lectureTopic;
+      const nextSub = cp?.nextSubtopic || latestNextSubtopicRef.current || `Part ${nextPart} Deeper Mechanics`;
+      if (!topic) return;
 
-      await askAgent(question, opts);
+      const mySessionId = ++sessionIdRef.current;
+      cancelRunRef.current = false;
+      lectureActiveRef.current = true;
+      lectureOptsRef.current = {
+        topic,
+        pageIndex: opts.pageIndex,
+        level: opts.level,
+        activePackId: opts.activePackId || null,
+      };
+      autoWriteRef.current = true;
+      setAutoWriteState(true);
+      setLectureActiveState(true);
+      const startY = Math.max(latestCursorYRef.current, readBoardSnapshot().bottomY + 120);
+      void runLectureLoop(nextPart, nextSub, startY, mySessionId);
     },
-    [askAgent]
+    [lectureTopic, runLectureLoop, stopSpeech, updateActiveCheckpoint]
   );
 
   // Clear, then set on the next frame, so the board scrolls even when the same part is picked twice.
@@ -1190,7 +1554,16 @@ export function useBoardAgent(): BoardAgentState {
     stepsExecutedCount,
     lastToolLog,
     sectionFocusY,
+    flashcards,
+    masteredCardIds,
+    activeCheckpoint,
+    generatingCheckpoint,
+    agentThinkingNote,
     jumpToSection,
+    toggleCardMastered,
+    submitCheckpointAnswer,
+    requestSimplerRemediation,
+    continueToNextPart,
     mouthEnergyRef,
     askAgent,
     startContinuousLecture,

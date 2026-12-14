@@ -21,5 +21,8 @@ frontend/tsconfig.tsbuildinfo
 # Local SQLite / Logs / Artifacts
 *.db
 *.sqlite*
+.DS_Store
 /tmp/
 .gitnexus/
+backend/data/make_*_pdf.py
+backend/data/make_scanned_pdf.py

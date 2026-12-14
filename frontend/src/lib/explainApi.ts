@@ -334,3 +334,78 @@ export async function planOneNoteLecture(payload: {
   if (!res.ok) throw new Error(await readErrorDetail(res));
   return (await res.json()) as OneNoteLecturePlanResponse;
 }
+
+export interface PartFlashcard {
+  id: string;
+  part_number: number;
+  tag: string;
+  front: string;
+  back: string;
+  formula_latex: string;
+}
+
+export interface PartCheckpointResponse {
+  part_number: number;
+  part_title: string;
+  agent_thought: string;
+  check_question: string;
+  spoken_prompt: string;
+  hint: string;
+  quick_options: string[];
+  flashcards: PartFlashcard[];
+  next_subtopic: string;
+  saved_records_summary?: string;
+  source: string;
+}
+
+export async function fetchPartCheckpoint(payload: {
+  topic: string;
+  part_number: number;
+  part_title: string;
+  level: ExplainLevel;
+  summary: string;
+  step_notes: string[];
+  next_subtopic?: string;
+  active_pack_id?: string | null;
+}): Promise<PartCheckpointResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/checkpoint`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErrorDetail(res));
+  return (await res.json()) as PartCheckpointResponse;
+}
+
+export interface MasteryEvalResponse {
+  understood: boolean;
+  mastery_score: number;
+  agent_thought: string;
+  diagnosis: string;
+  spoken_feedback: string;
+  remediation_board_prompt: string;
+  follow_up_question: string;
+  follow_up_options: string[];
+  saved_records_summary?: string;
+}
+
+export async function evaluatePartMastery(payload: {
+  topic: string;
+  part_number: number;
+  part_title: string;
+  level: ExplainLevel;
+  part_summary: string;
+  check_question: string;
+  student_answer: string;
+  attempt_number: number;
+}): Promise<MasteryEvalResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/mastery-eval`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErrorDetail(res));
+  return (await res.json()) as MasteryEvalResponse;
+}

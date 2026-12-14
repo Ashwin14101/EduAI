@@ -2,10 +2,17 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpen, MessageCircleQuestion, Send, Sparkles } from "lucide-react";
+import { BookOpen, FileUp, MessageCircleQuestion, PenTool, Send, Sparkles } from "lucide-react";
+import { ingestMaterialFile } from "@/lib/api";
 import { ChatAnswer, ChatMaterial, askMaterials, listChatMaterials } from "@/lib/chatApi";
 import { MentorHeader, StatusMessage, labelStyle, pageStyle } from "@/components/mentor/MentorUi";
 import styles from "./doubts.module.css";
+
+const QUICK_NOTE_PROMPTS = [
+  "Summarize the main concepts and page references",
+  "List every key formula, definition, and rule in these notes",
+  "Give me 3 exam questions with answers from these notes",
+];
 
 type Turn =
   | { role: "user"; text: string }
@@ -23,13 +30,23 @@ export default function DoubtsPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [filterText, setFilterText] = useState("");
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     listChatMaterials()
-      .then((data) => setMaterials(data.materials))
+      .then((data) => {
+        const list = data.materials || [];
+        setMaterials(list);
+        // Auto-select the top material on first load so the student can ask immediately without a deadlocked input
+        if (list.length > 0) {
+          setSelected(new Set([list[0].material_id]));
+        }
+      })
       .catch(() => {
         setIsError(true);
         setMessage("Could not load your materials. Check that the backend is running.");
@@ -49,17 +66,26 @@ export default function DoubtsPage() {
     });
   };
 
-  const handleAsk = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = question.trim();
-    if (!text || busy || selected.size === 0) return;
+  const submitQuestion = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || busy) return;
+    let activeIds = Array.from(selected);
+    if (activeIds.length === 0 && materials.length > 0) {
+      activeIds = [materials[0].material_id];
+      setSelected(new Set(activeIds));
+    }
+    if (activeIds.length === 0) {
+      setIsError(true);
+      setMessage("Upload or select at least one material on the left first.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     setIsError(false);
     setTurns((prev) => [...prev, { role: "user", text }]);
     setQuestion("");
     try {
-      const result = await askMaterials({ material_ids: Array.from(selected), question: text });
+      const result = await askMaterials({ material_ids: activeIds, question: text });
       setTurns((prev) => [...prev, { role: "assistant", result }]);
     } catch (err: unknown) {
       setIsError(true);
@@ -69,7 +95,43 @@ export default function DoubtsPage() {
     }
   };
 
+  const handleAsk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitQuestion(question);
+  };
+
+  const handleInlineUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setIsError(false);
+    setMessage("");
+    try {
+      const ingested = await ingestMaterialFile(file, "notes", file.name);
+      const fresh: ChatMaterial = {
+        material_id: ingested.pack_id,
+        title: ingested.title,
+        subject: ingested.subject,
+        source_type: ingested.source_type,
+        total_chunks: ingested.total_chunks,
+      };
+      setMaterials((prev) => [fresh, ...prev.filter((m) => m.material_id !== fresh.material_id)]);
+      setSelected(new Set([fresh.material_id]));
+      setMessage(`Uploaded "${fresh.title}" (${fresh.total_chunks} passages) and selected it for Q&A.`);
+    } catch (err) {
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : "Could not upload that file.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const hasSelection = selected.size > 0;
+  const firstSelected = materials.find((m) => selected.has(m.material_id)) || null;
+  const visibleMaterials = filterText.trim()
+    ? materials.filter((m) => m.title.toLowerCase().includes(filterText.trim().toLowerCase()) || m.subject.toLowerCase().includes(filterText.trim().toLowerCase()))
+    : materials.slice(0, 18);
 
   return (
     <div className="container" style={pageStyle}>
@@ -83,17 +145,45 @@ export default function DoubtsPage() {
 
       <div className={styles.layout}>
         <aside className="card" style={{ padding: "1.1rem" }} aria-label="Choose materials">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "0.75rem" }}>
-            <BookOpen size={16} color="#00d4b8" />
-            <strong>Your materials</strong>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "0.65rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <BookOpen size={16} color="#00d4b8" />
+              <strong>Your materials</strong>
+            </div>
+            <button
+              type="button"
+              onClick={() => uploadInputRef.current?.click()}
+              disabled={uploading}
+              className="btn"
+              style={{ padding: "5px 10px", fontSize: "0.78rem" }}
+            >
+              <FileUp size={13} /> {uploading ? "Uploading…" : "Upload PDF"}
+            </button>
+            <input
+              ref={uploadInputRef}
+              type="file"
+              accept=".pdf,.txt,.md,.docx,.pptx"
+              onChange={handleInlineUpload}
+              style={{ display: "none" }}
+            />
           </div>
+          {materials.length > 6 ? (
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter notes…"
+              aria-label="Filter notes"
+              style={{ width: "100%", marginBottom: "0.65rem", padding: "7px 10px", borderRadius: "8px", background: "#090a0e", border: "1px solid var(--border)", color: "var(--fg)", fontSize: "0.82rem" }}
+            />
+          ) : null}
           {materials.length === 0 && (
             <p style={{ color: "var(--fg-muted)", fontSize: "0.88rem", marginBottom: "0.75rem" }}>
               No materials yet. Upload notes first.
             </p>
           )}
-          <div style={{ display: "grid", gap: "8px" }}>
-            {materials.map((m) => (
+          <div style={{ display: "grid", gap: "8px", maxHeight: "58vh", overflowY: "auto", paddingRight: "4px" }}>
+            {visibleMaterials.map((m) => (
               <label
                 key={m.material_id}
                 style={{
@@ -138,9 +228,37 @@ export default function DoubtsPage() {
             style={{ flex: 1, overflowY: "auto", maxHeight: "60vh", display: "grid", gap: "0.9rem", paddingRight: "4px" }}
           >
             {turns.length === 0 && (
-              <div style={{ color: "var(--fg-muted)", padding: "2rem 0.5rem", textAlign: "center" }}>
+              <div style={{ color: "var(--fg-muted)", padding: "1.5rem 0.5rem", textAlign: "center" }}>
                 <Sparkles size={22} color="#ffb700" style={{ marginBottom: "0.5rem" }} />
-                <div>{hasSelection ? "Ask a question about the selected materials." : "Select at least one material to start."}</div>
+                <div style={{ marginBottom: "0.9rem" }}>
+                  {firstSelected
+                    ? `Ready to answer from "${firstSelected.title}" (${selected.size} selected).`
+                    : "Select or upload a material on the left to start."}
+                </div>
+                {hasSelection ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "8px" }}>
+                    {QUICK_NOTE_PROMPTS.map((qp) => (
+                      <button
+                        key={qp}
+                        type="button"
+                        onClick={() => void submitQuestion(qp)}
+                        className="btn"
+                        style={{ fontSize: "0.8rem", padding: "6px 11px" }}
+                      >
+                        {qp}
+                      </button>
+                    ))}
+                    {firstSelected ? (
+                      <Link
+                        href={`/learn?pack=${encodeURIComponent(firstSelected.material_id)}&q=${encodeURIComponent(`Teach "${firstSelected.title}" step by step in detail`)}`}
+                        className="btn"
+                        style={{ fontSize: "0.8rem", padding: "6px 11px", color: "var(--teal)" }}
+                      >
+                        <PenTool size={13} /> Teach on Whiteboard →
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             )}
             {turns.map((turn, i) =>
@@ -180,11 +298,11 @@ export default function DoubtsPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               maxLength={1000}
-              disabled={!hasSelection || busy}
-              placeholder={hasSelection ? "Ask about your selected materials…" : "Select materials on the left first"}
+              disabled={busy || materials.length === 0}
+              placeholder={hasSelection ? "Ask anything about your selected notes…" : "Type your question (auto-uses top note)…"}
               style={{ flex: 1, background: "#090a0e", border: "1px solid var(--border-strong)", borderRadius: "10px", padding: "10px 14px", color: "var(--fg)", fontSize: "0.95rem", outline: "none" }}
             />
-            <button type="submit" className="btn btn-primary" disabled={!hasSelection || busy || question.trim().length < 3}>
+            <button type="submit" className="btn btn-primary" disabled={busy || materials.length === 0 || question.trim().length < 3}>
               <Send size={14} /> Ask
             </button>
           </form>

@@ -183,12 +183,27 @@ function Home3DScene() {
     particleGeometry.setAttribute("size", new THREE.BufferAttribute(particleSizes, 1));
     particleGeometry.setAttribute("phase", new THREE.BufferAttribute(particlePhases, 1));
 
+    const particleCanvas = document.createElement("canvas");
+    particleCanvas.width = 64;
+    particleCanvas.height = 64;
+    const pCtx = particleCanvas.getContext("2d");
+    if (pCtx) {
+      const grad = pCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+      grad.addColorStop(0.35, "rgba(255, 255, 255, 0.55)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      pCtx.fillStyle = grad;
+      pCtx.fillRect(0, 0, 64, 64);
+    }
+    const particleTexture = new THREE.CanvasTexture(particleCanvas);
+
     const particleMaterial = new THREE.PointsMaterial({
-      size: 1,
+      size: 0.18,
+      map: particleTexture,
       sizeAttenuation: true,
       vertexColors: true,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -310,12 +325,6 @@ export default function HomePage() {
 
   return (
     <div className="home" style={{ position: "relative", zIndex: 10 }}>
-      {/* Full-screen 3D Background */}
-      <div style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}>
-        <Suspense fallback={null}>
-          <Home3DScene />
-        </Suspense>
-      </div>
 
       <section className="home-hero home-hero-grid" style={{ position: "relative", zIndex: 10 }}>
         <div className="home-hero-copy">

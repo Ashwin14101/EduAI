@@ -24,7 +24,7 @@ from pypdf import PdfReader
 from backend.app.core.llm_client import extract_json_object
 from backend.app.explainer.explain import ExplainStep, Level, parse_steps
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_PDF_PAGES = 200
 CHUNK_CHARS = 2500
 MAX_CHUNKS = 6

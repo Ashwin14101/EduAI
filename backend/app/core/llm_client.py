@@ -251,33 +251,58 @@ def sanitize_chalk_svg(raw: str) -> str:
     return svg.strip()
 
 
-_DEAD_MODELS = frozenset({"antigravity/gemini-3.8-flash-low", "auto/best-fast"})
+# Models/combos excluded because they route to free thinking-only VLMs (nemotron:free),
+# 404 endpoints, or ultra-shallow flash-lite models unsuitable for blackboard teaching.
+_DEAD_MODELS = frozenset(
+    {
+        "antigravity/gemini-3.8-flash-low",
+        "antigravity/gemini-3.8-flash-tiered",
+        "antigravity/gemini-3.5-flash-lite",
+        "antigravity/gemini-3.1-flash-lite",
+        "auto/best-fast",
+        "omni-channel-combo",
+        "fast",
+        "normal",
+        "complex",
+        "fast-compact-combo",
+    }
+)
+
+# Verified high-IQ, low-TTFT frontier teaching combo across independent OmniRoute providers.
+FRONTIER_COMBO_MODELS: tuple[str, ...] = (
+    "antigravity/gemini-3-flash",
+    "gh/gpt-4.1",
+    "gh/gpt-4o",
+    "freellmapi",
+)
 
 
 def _select_chat_candidates(model: str | None = None) -> tuple[list[str], list[str]]:
-    """Return (active_candidates_ranked, all_unique_candidates) avoiding stalled models."""
+    """Return (active_candidates_ranked, all_unique_candidates) prioritizing frontier models."""
     effective_model = None if model in _DEAD_MODELS else model
     orig_candidates = (
-        [effective_model]
+        [effective_model, *[m for m in FRONTIER_COMBO_MODELS if m != effective_model]]
         if effective_model
         else [
             c
             for c in dict.fromkeys(
                 [
                     settings.OMNIROUTE_CHAT_MODEL or "antigravity/gemini-3-flash",
-                    "omni-channel-combo",
-                    "antigravity/gemini-3.5-flash-lite",
-                    "antigravity/gemini-3.1-flash-lite",
-                    settings.OMNIROUTE_REASONING_MODEL or "antigravity/gemini-3-flash",
+                    settings.OMNIROUTE_REASONING_MODEL or "gh/gpt-4.1",
+                    settings.OMNIROUTE_FAST_MODEL or "gh/gpt-4o",
+                    *FRONTIER_COMBO_MODELS,
                 ]
             )
             if c and c not in _DEAD_MODELS
         ]
     )
     healthy = [m for m in orig_candidates if not _is_circuit_open(m)] or orig_candidates[:1]
-    # Prefer candidates with better observed EWMA latency while keeping unmeasured contenders ahead of >4s ones
-    ranked = sorted(healthy, key=lambda m: EWMA_LATENCY.get(m, 3.0))
-    return ranked, orig_candidates
+    # Keep tier quality priority first; only demote models whose observed EWMA exceeds 10s
+    ranked = sorted(
+        enumerate(healthy),
+        key=lambda pair: (1 if EWMA_LATENCY.get(pair[1], 2.0) > 10.0 else 0, pair[0]),
+    )
+    return [m for _, m in ranked], orig_candidates
 
 
 async def post_omniroute_chat(
@@ -295,13 +320,12 @@ async def post_omniroute_chat(
     lang: str = "en",
 ) -> str:
     """
-    Send chat request with 1.2s hedged racing + canonical dedup.
-    Returns first valid response within deadline; caches by canonical key.
+    Send chat request across the Frontier Teaching Combo with staggered 3.5s hedged failover
+    and canonical dedup. Never cuts off multi-step board generations prematurely.
     """
     url = f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/chat/completions"
     candidates, orig_candidates = _select_chat_candidates(model)
 
-    # Canonical cache key for Beat dedup (or exact prompt digest for ad-hoc calls)
     prompt_sig = hashlib.sha256(
         f"{','.join(orig_candidates)}\0{system_prompt}\0{user_prompt}".encode("utf-8")
     ).hexdigest()[:24]
@@ -323,96 +347,13 @@ async def post_omniroute_chat(
 
     trace_id = str(uuid.uuid4())
     prompt_hash = prompt_sig[:16]
-    start_time = time.perf_counter()
+    per_attempt = max(8.0, min(timeout_s, 26.0))
+    hedge_delay_s = 3.5
+    headers = _build_headers()
 
-    async def _race_one(candidate_model: str) -> str | None:
-        """Single model attempt; returns text or None on failure."""
-        payload: dict[str, Any] = {
-            "model": candidate_model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        try:
-            per_attempt = min(timeout_s, max(HEDGE_DEADLINE_S + 2.5, 4.5))
-            async with httpx.AsyncClient(timeout=httpx.Timeout(per_attempt, connect=3.0)) as client:
-                resp = await client.post(url, headers=_build_headers(), json=payload)
-                resp.raise_for_status()
-                data: dict[str, Any] = resp.json()
-                text = str(data["choices"][0]["message"]["content"]).strip()
-                if text:
-                    return text
-        except Exception:
-            return None
-        return None
-
-    # Fire candidates concurrently only when multiple models are eligible for racing
-    if len(candidates) > 1:
-        import asyncio
-        tasks = [asyncio.create_task(_race_one(m)) for m in candidates]
-        done, pending = await asyncio.wait(
-            tasks, timeout=min(timeout_s, max(HEDGE_DEADLINE_S + 2.3, 4.0)), return_when=asyncio.FIRST_COMPLETED
-        )
-        for p in pending:
-            p.cancel()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-
-        latency_ms = (time.perf_counter() - start_time) * 1000
-        latency_s = latency_ms / 1000.0
-
-        winner_text = None
-        winner_model = "none"
-        for task in done:
-            try:
-                result = task.result()
-                if result:
-                    winner_text = result
-                    for m in candidates:
-                        if not _is_circuit_open(m):
-                            winner_model = m
-                            break
-                    break
-            except Exception:
-                pass
-
-        if winner_text:
-            _ewma_update(winner_model, latency_s)
-            CANONICAL_CACHE[ckey] = winner_text
-            _record_trace(TraceRecord(
-                trace_id=trace_id,
-                timestamp=time.time(),
-                model=winner_model,
-                tier="T1",
-                prompt_hash=prompt_hash,
-                canonical_key=ckey,
-                latency_ms=latency_ms,
-                status="ok",
-                tokens_in=len(system_prompt + user_prompt) // 4,
-                tokens_out=len(winner_text) // 4,
-            ))
-            return winner_text
-
-        _record_trace(TraceRecord(
-            trace_id=trace_id,
-            timestamp=time.time(),
-            model="fallback",
-            tier="T2",
-            prompt_hash=prompt_hash,
-            canonical_key=ckey,
-            latency_ms=latency_ms,
-            status="hedge_lost",
-            tokens_in=len(system_prompt + user_prompt) // 4,
-            tokens_out=0,
-        ))
-
-    last_exc: Exception | None = None
-    per_attempt = min(timeout_s, 14.0)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(per_attempt, connect=3.0)) as client:
-        for candidate_model in candidates:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(per_attempt, connect=3.5)) as client:
+        async def _attempt(candidate_model: str) -> tuple[str, str, float]:
+            t0 = time.perf_counter()
             payload: dict[str, Any] = {
                 "model": candidate_model,
                 "messages": [
@@ -422,20 +363,82 @@ async def post_omniroute_chat(
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             }
-            attempt_start = time.perf_counter()
-            try:
-                resp = await client.post(url, headers=_build_headers(), json=payload)
-                resp.raise_for_status()
-                data: dict[str, Any] = resp.json()
-                text = str(data["choices"][0]["message"]["content"]).strip()
-                if text:
-                    _ewma_update(candidate_model, time.perf_counter() - attempt_start)
-                    CANONICAL_CACHE[ckey] = text
-                    return text
-            except Exception as exc:
-                last_exc = exc
-                _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
-                continue
+            resp = await client.post(url, headers=headers, json=payload)
+            resp.raise_for_status()
+            data: dict[str, Any] = resp.json()
+            msg = (data.get("choices") or [{}])[0].get("message") or {}
+            text = str(msg.get("content") or "").strip()
+            if not text:
+                raise RuntimeError(f"{candidate_model} returned empty content")
+            return candidate_model, text, time.perf_counter() - t0
+
+        in_flight: set[asyncio.Task[tuple[str, str, float]]] = set()
+        task_model: dict[asyncio.Task[tuple[str, str, float]], str] = {}
+        next_idx = 0
+        last_exc: Exception | None = None
+
+        def _spawn_next() -> bool:
+            nonlocal next_idx
+            if next_idx >= len(candidates):
+                return False
+            m = candidates[next_idx]
+            next_idx += 1
+            t = asyncio.create_task(_attempt(m))
+            in_flight.add(t)
+            task_model[t] = m
+            return True
+
+        _spawn_next()
+        deadline = time.perf_counter() + max(10.0, timeout_s)
+        try:
+            while in_flight or next_idx < len(candidates):
+                if not in_flight and not _spawn_next():
+                    break
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                wait_s = min(remaining, hedge_delay_s if next_idx < len(candidates) else remaining)
+                done, _ = await asyncio.wait(
+                    in_flight, timeout=wait_s, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not done:
+                    # Primary still working past hedge_delay_s — launch backup contender in parallel
+                    _spawn_next()
+                    continue
+
+                for finished in done:
+                    in_flight.discard(finished)
+                    m_name = task_model.get(finished, "unknown")
+                    try:
+                        winner_model, winner_text, elapsed_s = finished.result()
+                        _ewma_update(winner_model, elapsed_s)
+                        CANONICAL_CACHE[ckey] = winner_text
+                        _record_trace(TraceRecord(
+                            trace_id=trace_id,
+                            timestamp=time.time(),
+                            model=winner_model,
+                            tier="T1",
+                            prompt_hash=prompt_hash,
+                            canonical_key=ckey,
+                            latency_ms=elapsed_s * 1000.0,
+                            status="ok",
+                            tokens_in=len(system_prompt + user_prompt) // 4,
+                            tokens_out=len(winner_text) // 4,
+                        ))
+                        return winner_text
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as exc:
+                        last_exc = exc
+                        _ewma_update(m_name, CIRCUIT_OPEN_LATENCY + 5.0)
+                        _spawn_next()
+        finally:
+            for pending_task in list(in_flight):
+                if not pending_task.done():
+                    pending_task.cancel()
+            if in_flight:
+                await asyncio.gather(*in_flight, return_exceptions=True)
+
     if last_exc is not None:
         raise last_exc
     raise RuntimeError("OmniRoute chat returned empty output")
@@ -449,16 +452,16 @@ async def stream_omniroute_chat(
     temperature: float = 0.55,
     max_tokens: int = 1800,
 ) -> AsyncIterator[str]:
-    """Stream text deltas from OmniRoute SSE chat completions with 1.5s hedged racing."""
+    """Stream text deltas from OmniRoute SSE chat completions across Frontier Teaching Combo."""
     url = f"{settings.OMNIROUTE_BASE_URL.rstrip('/')}/chat/completions"
     candidates, _ = _select_chat_candidates(model)
-    hedge_delay_s = 1.0
-    max_wait_s = 22.0
+    hedge_delay_s = 3.2
+    max_wait_s = 25.0
     out_q: asyncio.Queue[tuple[str, int, Any]] = asyncio.Queue()
     tasks: dict[int, asyncio.Task[None]] = {}
     headers = _build_headers()
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(28.0, connect=4.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=5.0)) as client:
         async def _stream_candidate(idx: int, candidate_model: str) -> None:
             payload: dict[str, Any] = {
                 "model": candidate_model,
@@ -503,8 +506,7 @@ async def stream_omniroute_chat(
                     _ewma_update(candidate_model, CIRCUIT_OPEN_LATENCY + 5.0)
                     await out_q.put(("err", idx, RuntimeError(f"{candidate_model} yielded no tokens")))
             except asyncio.CancelledError:
-                if not yielded_any:
-                    _ewma_update(candidate_model, max(CIRCUIT_OPEN_LATENCY + 2.0, time.monotonic() - started_at + 15.0))
+                # Normal hedged cancellation when another contender wins first; do NOT trip breaker!
                 raise
             except Exception as exc:
                 if not yielded_any:

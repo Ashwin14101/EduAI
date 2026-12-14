@@ -42,7 +42,7 @@ interface NavGroup {
 // Learn (the board) replaces the old Explain page, which opened the same board.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Flagship",
+    title: "Core",
     flagship: true,
     items: [
       { href: "/learn", label: "Learn board", hint: "Write lessons and solve problems on the board", icon: BookOpen },

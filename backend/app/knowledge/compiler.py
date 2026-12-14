@@ -38,6 +38,41 @@ def _clean_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _clean_multiline_slide_text(raw: str, repeated_banners: set[str] | None = None) -> tuple[str, str]:
+    """Preserve structured slide line breaks (bullets, code, tables) and pick the real slide title."""
+    banners = repeated_banners or set()
+    lines: list[str] = []
+    for raw_ln in raw.splitlines():
+        # Collapse horizontal runs of spaces/tabs while preserving intentional line breaks
+        ln = re.sub(r"[ \t\r\f\v]+", " ", raw_ln).strip()
+        if not ln:
+            continue
+        # Drop standalone slide/page number footers (e.g. "1", "59", "Page 4")
+        if re.fullmatch(r"(?:page\s+|slide\s+)?\d{1,4}", ln, flags=re.IGNORECASE):
+            continue
+        if ln in banners:
+            continue
+        lines.append(ln)
+
+    if not lines:
+        fallback = _clean_text(raw)
+        return (fallback[:90] or "Slide"), fallback
+
+    # Combine session/section eyebrow + main slide title when the first line is a short module tag
+    first = lines[0]
+    if (
+        len(lines) >= 2
+        and len(first) <= 52
+        and not first.startswith(("•", "-", "*", "def ", "class ", "import ", "#"))
+        and any(tok in first.lower() for tok in ("session ", "unit ", "module ", "chapter ", "part ", "section ", "case study"))
+    ):
+        heading = f"{first} — {lines[1]}"[:110]
+    else:
+        heading = first[:110]
+
+    return heading, "\n".join(lines)
+
+
 def extract_pdf_pages_to_acts(content: bytes) -> list[dict[str, Any]]:
     """Extract PDF pages as individual Acts, each with step-by-step beats.
 
@@ -285,18 +320,31 @@ def extract_chunks_from_bytes(filename: str, content: bytes) -> list[dict[str, A
 
     if ext == ".pdf":
         reader = PdfReader(io.BytesIO(content))
-        for idx, page in enumerate(reader.pages, start=1):
-            raw = page.extract_text() or ""
-            cleaned = _clean_text(raw)
-            if not cleaned:
+        raw_pages = [page.extract_text() or "" for page in reader.pages]
+        # Detect running header/footer banners repeated verbatim across >=3 slides
+        line_freq: dict[str, int] = {}
+        for raw in raw_pages:
+            seen_on_page = {
+                re.sub(r"[ \t\r\f\v]+", " ", ln).strip()
+                for ln in raw.splitlines()
+                if len(ln.strip()) >= 6
+            }
+            for ln in seen_on_page:
+                line_freq[ln] = line_freq.get(ln, 0) + 1
+        repeated_banners = {ln for ln, cnt in line_freq.items() if len(raw_pages) >= 4 and cnt >= max(3, len(raw_pages) // 3)}
+
+        for idx, raw in enumerate(raw_pages, start=1):
+            if not _clean_text(raw):
                 continue
-            first_line = next((ln.strip() for ln in raw.splitlines() if ln.strip()), f"Page {idx}")
+            heading, structured_text = _clean_multiline_slide_text(raw, repeated_banners)
+            if not structured_text:
+                continue
             chunks.append(
                 {
                     "chunk_id": f"p{idx}",
                     "page": idx,
-                    "heading": first_line[:90],
-                    "text": cleaned,
+                    "heading": heading or f"Slide {idx}",
+                    "text": structured_text,
                 }
             )
     elif ext in {".docx", ".pptx"}:
@@ -395,9 +443,10 @@ async def compile_uploaded_material(
 
     skills = build_acyclic_skills_from_chunks(chunks)
     dag_check = validate_dag(skills)
-    content_hash = hashlib.sha256(content).hexdigest()[:8]
-    pack_id = f"byo_{Path(filename).stem.lower()[:24]}_{content_hash}"
-    resolved_title = title or Path(filename).stem.replace("_", " ").replace("-", " ").title()
+    content_hash = hashlib.sha256(b"v2:" + content).hexdigest()[:8]
+    safe_stem = re.sub(r"[^a-z0-9_]+", "_", Path(filename).stem.lower()).strip("_")[:24] or "doc"
+    pack_id = f"byo_{safe_stem}_{content_hash}"
+    resolved_title = (title or Path(filename).stem).replace("_", " ").replace("-", " ").strip()
     now = datetime.datetime.now(datetime.timezone.utc)
 
     # Generate embeddings for all chunks
@@ -443,38 +492,40 @@ async def compile_uploaded_material(
 
     try:
         async with async_session_factory() as session:
-            # Delete existing chunks & record for this pack (idempotent)
-            await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+            # Persist ConceptPackRecord first (independent of optional pgvector concept_pack_chunks table)
             await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id == pack_id))
-
-            # Insert pack record
             session.add(
                 ConceptPackRecord(
                     pack_id=pack_id,
-                    subject=subject,
-                    title=resolved_title,
-                    source_type=str(pack_payload["source_type"]),
+                    subject=subject[:31],
+                    title=resolved_title[:255],
+                    source_type=str(pack_payload["source_type"])[:31],
                     pack_json=pack_payload,
                     chunks_json=chunks,
                     created_at=now,
                 )
             )
-
-            # Insert chunk records with embeddings
-            for _i, chunk in enumerate(chunks):
-                session.add(
-                    ConceptPackChunk(
-                        pack_id=pack_id,
-                        chunk_id=chunk["chunk_id"],
-                        page=chunk["page"],
-                        heading=chunk["heading"],
-                        text=chunk["text"],
-                        embedding=chunk.get("embedding"),
-                        token_count=chunk.get("token_count", 0),
-                        created_at=now,
-                    )
-                )
             await session.commit()
+
+            # Optional Tier 1 pgvector chunk table (best-effort if pgvector extension/table exists)
+            try:
+                await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+                for _i, chunk in enumerate(chunks):
+                    session.add(
+                        ConceptPackChunk(
+                            pack_id=pack_id,
+                            chunk_id=chunk["chunk_id"][:63],
+                            page=chunk["page"],
+                            heading=chunk["heading"][:255],
+                            text=chunk["text"],
+                            embedding=chunk.get("embedding"),
+                            token_count=chunk.get("token_count", 0),
+                            created_at=now,
+                        )
+                    )
+                await session.commit()
+            except (SQLAlchemyError, OSError, RuntimeError):
+                await session.rollback()
     except (SQLAlchemyError, OSError, RuntimeError):
         pass  # Best-effort DB write; Tier 0 cache + in-memory registry active
 
@@ -547,20 +598,39 @@ async def search_pack_chunks(pack_id: str, query: str, top_k: int = 3) -> list[d
                 "chunk_id": c["chunk_id"],
                 "page": c["page"],
                 "heading": c["heading"],
-                "snippet": c["text"][:280],
+                "snippet": c["text"][:2200],
                 "score": 1.0,
             }
             for c in pack.get("chunks", [])[:top_k]
         ]
 
     scored: list[tuple[float, dict[str, Any]]] = []
+    long_q = [qt for qt in query_tokens if len(qt) >= 5]
     for chunk in pack.get("chunks", []):
         doc_text = f"{chunk['heading']} {chunk['text']}".lower()
         doc_tokens = set(re.findall(r"[a-z0-9_]+", doc_text))
-        overlap = len(query_tokens & doc_tokens)
+        overlap = float(len(query_tokens & doc_tokens))
+        if overlap == 0 and long_q:
+            doc_long = [dt for dt in doc_tokens if len(dt) >= 5]
+            for qt in long_q:
+                if any(dt.startswith(qt[:5]) or qt.startswith(dt[:5]) for dt in doc_long):
+                    overlap += 0.7
         if overlap > 0:
-            score = overlap / len(query_tokens)
+            score = overlap / max(1, len(query_tokens))
             scored.append((score, chunk))
+
+    if not scored:
+        # Broad overview question on a selected pack -> return sequential opening slides
+        return [
+            {
+                "chunk_id": c["chunk_id"],
+                "page": c["page"],
+                "heading": c["heading"],
+                "snippet": c["text"][:2200],
+                "score": 0.5,
+            }
+            for c in pack.get("chunks", [])[:top_k]
+        ]
 
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return [
@@ -568,7 +638,7 @@ async def search_pack_chunks(pack_id: str, query: str, top_k: int = 3) -> list[d
             "chunk_id": chunk["chunk_id"],
             "page": chunk["page"],
             "heading": chunk["heading"],
-            "snippet": chunk["text"][:300],
+            "snippet": chunk["text"][:2200],
             "score": round(score, 3),
         }
         for score, chunk in scored[:top_k]
@@ -668,8 +738,11 @@ async def delete_all_packs() -> dict[str, Any]:
     # Delete from Postgres
     try:
         async with async_session_factory() as session:
-            # Delete all chunks first (foreign key constraint)
-            await session.execute(delete(ConceptPackChunk))
+            try:
+                await session.execute(delete(ConceptPackChunk))
+                await session.commit()
+            except (SQLAlchemyError, OSError, RuntimeError):
+                await session.rollback()
             # Delete all pack records
             result = cast("CursorResult[Any]", await session.execute(delete(ConceptPackRecord)))
             deleted_count = result.rowcount or 0
@@ -697,7 +770,7 @@ async def delete_pack(pack_id: str) -> bool:
     in_memory = in_memory_pack is not None and in_memory_pack.get("source_type") in UPLOADED_SOURCE_TYPES
     if in_memory:
         _IN_MEMORY_PACKS.pop(pack_id, None)
-        cache.forget(PACK_KEY.format(pack_id=pack_id))
+        await cache.delete_key(PACK_KEY.format(pack_id=pack_id))
 
     deleted_rows = 0
     try:
@@ -711,7 +784,11 @@ async def delete_pack(pack_id: str) -> bool:
                 )
             ).scalars().all()
             if uploaded_in_db:
-                await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+                try:
+                    await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id == pack_id))
+                    await session.commit()
+                except (SQLAlchemyError, OSError, RuntimeError):
+                    await session.rollback()
                 result = cast(
                     "CursorResult[Any]",
                     await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id == pack_id)),
@@ -722,7 +799,7 @@ async def delete_pack(pack_id: str) -> bool:
         pass  # Database offline: the in-memory copy, if any, is already gone
 
     if deleted_rows > 0:
-        cache.forget(PACK_KEY.format(pack_id=pack_id))
+        await cache.delete_key(PACK_KEY.format(pack_id=pack_id))
     return in_memory or deleted_rows > 0
 
 
@@ -731,7 +808,7 @@ async def delete_uploaded_packs() -> dict[str, Any]:
     uploaded_memory_ids = [pid for pid, p in _IN_MEMORY_PACKS.items() if p.get("source_type") in UPLOADED_SOURCE_TYPES]
     for pid in uploaded_memory_ids:
         _IN_MEMORY_PACKS.pop(pid, None)
-        cache.forget(PACK_KEY.format(pack_id=pid))
+        await cache.delete_key(PACK_KEY.format(pack_id=pid))
 
     db_ids: list[str] = []
     try:
@@ -746,10 +823,14 @@ async def delete_uploaded_packs() -> dict[str, Any]:
                 .all()
             )
             if db_ids:
-                await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id.in_(db_ids)))
+                try:
+                    await session.execute(delete(ConceptPackChunk).where(ConceptPackChunk.pack_id.in_(db_ids)))
+                    await session.commit()
+                except (SQLAlchemyError, OSError, RuntimeError):
+                    await session.rollback()
                 await session.execute(delete(ConceptPackRecord).where(ConceptPackRecord.pack_id.in_(db_ids)))
                 for pid in db_ids:
-                    cache.forget(PACK_KEY.format(pack_id=pid))
+                    await cache.delete_key(PACK_KEY.format(pack_id=pid))
             await session.commit()
     except (SQLAlchemyError, OSError, RuntimeError):
         pass  # Database offline: only in-memory uploads could be removed

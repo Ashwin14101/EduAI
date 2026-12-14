@@ -397,14 +397,45 @@ export function runBoardTool(board: BoardHandle, name: string, args: Args): Tool
       if (bold !== undefined && typeof bold !== "boolean") return fail('"bold" must be true or false.');
       const textBold = bold ?? state.textBold;
       let textSize = size ?? state.textSize;
-      const maxSpan = Math.max(140, BOARD_W - x - 32);
-      const measuredW = measurePenText(text, textSize) * (textBold ? 1.06 : 1.0);
-      if (measuredW > maxSpan) {
-        textSize = Math.max(16, Math.round((textSize * maxSpan) / measuredW));
+      let targetX = x;
+      let targetY = y;
+      // If placed inside an existing small diagram box/ellipse on this page, fit & center cleanly inside it!
+      const enclosingBox = state.items.find(
+        (it) =>
+          it.page === page &&
+          it.kind === "shape" &&
+          (it.shape === "rect" || it.shape === "ellipse") &&
+          Math.abs(it.x2 - it.x1) <= 500 &&
+          Math.abs(it.y2 - it.y1) <= 130 &&
+          Math.min(it.x1, it.x2) - 18 <= x &&
+          x <= Math.max(it.x1, it.x2) - 8 &&
+          Math.min(it.y1, it.y2) - 14 <= y &&
+          y <= Math.max(it.y1, it.y2) + 8
+      );
+      if (enclosingBox && enclosingBox.kind === "shape") {
+        const bx0 = Math.min(enclosingBox.x1, enclosingBox.x2);
+        const bx1 = Math.max(enclosingBox.x1, enclosingBox.x2);
+        const by0 = Math.min(enclosingBox.y1, enclosingBox.y2);
+        const by1 = Math.max(enclosingBox.y1, enclosingBox.y2);
+        const pad = enclosingBox.shape === "ellipse" ? 32 : 20;
+        const boxBudget = Math.max(80, bx1 - bx0 - pad);
+        const rawW = measurePenText(text, textSize) * (textBold ? 1.06 : 1.0);
+        if (rawW > boxBudget) {
+          textSize = Math.max(16, Math.floor((textSize * boxBudget) / rawW));
+        }
+        const finalW = measurePenText(text, textSize) * (textBold ? 1.06 : 1.0);
+        targetX = Math.round(bx0 + Math.max(8, (bx1 - bx0 - finalW) * 0.5));
+        targetY = Math.round(by0 + Math.max(6, (by1 - by0 - textSize * 1.18) * 0.5));
+      } else {
+        const maxSpan = Math.max(140, BOARD_W - x - 32);
+        const measuredW = measurePenText(text, textSize) * (textBold ? 1.06 : 1.0);
+        if (measuredW > maxSpan) {
+          textSize = Math.max(16, Math.round((textSize * maxSpan) / measuredW));
+        }
       }
       const id = newInkId();
-      const draftItem: InkItem = { id, page, kind: "text", x, y, text, size: textSize, bold: textBold, color: color ?? state.textColor, animateWrite: true, animateMs };
-      const clearY = findClearY(state.items, page, draftItem);
+      const draftItem: InkItem = { id, page, kind: "text", x: targetX, y: targetY, text, size: textSize, bold: textBold, color: color ?? state.textColor, animateWrite: true, animateMs };
+      const clearY = enclosingBox ? targetY : findClearY(state.items, page, draftItem);
       board.dispatch({
         type: "add",
         item: { ...draftItem, y: clearY },

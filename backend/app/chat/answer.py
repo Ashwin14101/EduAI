@@ -84,4 +84,6 @@ async def generate_answer(question: str, ranked: list[ScoredPassage]) -> Answer:
     text = (raw or "").strip()
     if not text:
         return Answer(text=extractive_answer(ranked), mode="passages")
+    if text.strip('"\' ') == NO_MATCH_TEXT:
+        return Answer(text=NO_MATCH_TEXT, mode="no_match")
     return Answer(text=text, mode="llm")

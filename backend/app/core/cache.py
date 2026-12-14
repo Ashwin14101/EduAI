@@ -69,8 +69,23 @@ class CacheLayer:
         return await self.get_json(PACK_KEY.format(pack_id=pack_id))
 
     def forget(self, key: str) -> None:
-        """Drop one key from the in-process L0 cache (Redis copies expire by TTL)."""
+        """Drop one key from the in-process L0 cache."""
         self._l0_memory.pop(key, None)
+
+    async def delete_key(self, key: str) -> None:
+        """Drop one key from both L0 memory and live Redis (best-effort)."""
+        self._l0_memory.pop(key, None)
+        try:
+            from redis.asyncio import from_url
+            from redis.exceptions import RedisError
+
+            client = from_url(self.redis_url, socket_connect_timeout=0.5)
+            try:
+                await client.delete(key)
+            finally:
+                await client.aclose()
+        except (RedisError, OSError, ImportError):
+            pass
 
     def clear(self) -> None:
         """Clear in-process Tier 0 L0 cache dictionary."""

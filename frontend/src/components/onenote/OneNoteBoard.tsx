@@ -14,6 +14,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import { OneNotePage, OneNotePageList } from "@/components/onenote/OneNotePageList";
 import { OneNoteRibbon, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@/components/onenote/OneNoteRibbon";
 import { WobbleFilter } from "@/components/board/handwriting";
@@ -55,6 +57,7 @@ export interface OneNoteBoardProps {
   writeSpeed?: number;
   paused?: boolean;
   defaultShowPages?: boolean;
+  hideRibbon?: boolean;
   focusSectionY?: number | null;
   children?: React.ReactNode;
 }
@@ -343,88 +346,61 @@ function renderSequentialPenStrokes(
 }
 
   if (item.kind === "math") {
-    const layout = layoutLatex(item.latex, item.size, measure);
-    const baselineY = item.y + Math.max(layout.ascent, item.size * 0.72) + 4;
-    const badge = item.status === "verified" ? "✓" : item.status === "mismatch" ? "✗" : null;
+    const cleanLatex = item.latex
+      .replace(/^\$+|\$+$/g, "")
+      .replace(/\\\\([a-zA-Z]+)/g, "\\$1");
+    const html = katex.renderToString(cleanLatex, {
+      displayMode: false,
+      throwOnError: false,
+      strict: "ignore",
+    });
+    const estW = Math.max(260, Math.min(1380, Math.round(cleanLatex.length * item.size * 0.65 + 160)));
+    const estH = Math.max(item.size * 2.6, cleanLatex.includes("\\frac") || cleanLatex.includes("\\sum") ? item.size * 3.8 : item.size * 2.6);
+    const badge = item.status === "verified" ? " ✓" : item.status === "mismatch" ? " ✗" : "";
     const badgeColor = item.status === "verified" ? "#15803d" : "#b91c1c";
-    const barStrokeW = Math.max(2.0, item.size * 0.072);
-
-    type SortableStroke = PenStyledStroke & { sortX: number };
-    const sortable: SortableStroke[] = [];
-    const fallbacks: Array<PenFallbackGlyph & { color: string }> = [];
-
-    layout.glyphs.forEach((g, idx) => {
-      const pen = layoutPenText(g.text, g.x, g.y - g.size * 0.78, g.size, `${item.id}-g${idx}`);
-      const sw = Math.max(1.6, g.size * 0.062);
-      pen.strokes.forEach((st: PenStrokeOut, sIdx: number) => {
-        const minX = st.points.length > 0 ? Math.min(...st.points.map((p) => p[0])) : g.x;
-        sortable.push({
-          ...st,
-          strokeWidth: sw,
-          color: item.color,
-          key: `m-${idx}-${sIdx}`,
-          sortX: minX + g.y * 0.05,
-        });
-      });
-      pen.fallbacks.forEach((fb) => fallbacks.push({ ...fb, color: item.color }));
-    });
-
-    layout.strokes.forEach((s, idx) => {
-      const midX = (s.x1 + s.x2) * 0.5;
-      const midY = (s.y1 + s.y2) * 0.5 - 0.8;
-      const pts: Point[] = [[s.x1, s.y1], [midX, midY], [s.x2, s.y2]];
-      sortable.push({
-        d: `M${s.x1.toFixed(1)},${s.y1.toFixed(1)} Q${midX.toFixed(1)},${midY.toFixed(1)} ${s.x2.toFixed(1)},${s.y2.toFixed(1)}`,
-        points: pts,
-        weight: 1.4,
-        strokeWidth: barStrokeW,
-        color: item.color,
-        key: `bar-${idx}`,
-        sortX: Math.min(s.x1, s.x2) + 2,
-      });
-    });
-
-    if (badge) {
-      const bLayout = layoutPenText(
-        badge,
-        layout.width + Math.round(item.size * 0.42),
-        -Math.round(item.size * 0.76),
-        Math.round(item.size * 0.92),
-        `${item.id}-badge`
-      );
-      bLayout.strokes.forEach((st, sIdx) => {
-        sortable.push({
-          ...st,
-          strokeWidth: Math.max(2.4, item.size * 0.08),
-          color: badgeColor,
-          key: `badge-${sIdx}`,
-          sortX: layout.width + 9999,
-        });
-      });
-    }
-
-    sortable.sort((a, b) => a.sortX - b.sortX);
-    const { elements, tip } = renderSequentialPenStrokes(sortable, fallbacks, progress, item.x, baselineY);
+    const revealPct = Math.max(0, Math.min(100, (1 - progress) * 100));
+    const tipX = item.x + estW * 0.72 * progress;
+    const tipY = item.y + item.size * 0.85;
 
     return {
       node: (
-        <g
+        <foreignObject
           key={key}
-          className="onenote-ink-item"
-          data-pen-strokes="true"
-          transform={`translate(${item.x}, ${baselineY})`}
+          x={item.x}
+          y={item.y - 4}
+          width={estW}
+          height={estH}
+          style={{ overflow: "visible", pointerEvents: "none" }}
         >
-          {elements}
-        </g>
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              color: item.color,
+              fontSize: `${item.size}px`,
+              lineHeight: 1.35,
+              whiteSpace: "nowrap",
+              clipPath: writing ? `inset(0 ${revealPct.toFixed(1)}% 0 0)` : undefined,
+            }}
+          >
+            <span dangerouslySetInnerHTML={{ __html: html }} />
+            {badge && !writing ? (
+              <span style={{ color: badgeColor, fontWeight: 700, fontSize: `${Math.round(item.size * 0.85)}px` }}>
+                {badge}
+              </span>
+            ) : null}
+          </div>
+        </foreignObject>
       ),
-      penTip: writing ? tip : null,
+      penTip: writing ? [tipX, tipY] : null,
     };
   }
 
-  // Handwritten text / multi-line notes: drawn letter-by-letter using genuine vector pen strokes
+  // Handwritten text / multi-line notes: drawn letter-by-letter using crisp, high-contrast vector pen strokes
   const lines = item.text.split("\n");
-  const lh = item.size * 1.24;
-  const textStrokeW = Math.max(1.65, item.size * (item.bold ? 0.072 : 0.056));
+  const lh = item.size * 1.36;
+  const textStrokeW = Math.max(2.0, item.size * (item.bold ? 0.082 : 0.066));
   const allStrokes: PenStyledStroke[] = [];
   const allFallbacks: Array<PenFallbackGlyph & { color: string }> = [];
 
@@ -462,6 +438,7 @@ export function OneNoteBoard({
   writeSpeed = 1,
   paused = false,
   defaultShowPages = false,
+  hideRibbon = false,
   focusSectionY = null,
   children,
 }: OneNoteBoardProps) {
@@ -999,23 +976,25 @@ export function OneNoteBoard({
         boxShadow: "0 18px 40px -18px rgba(0,0,0,0.6)",
       }}
     >
-      <OneNoteRibbon
-        ink={ink}
-        dispatch={dispatch}
-        page={selected}
-        zoom={zoom}
-        onZoom={(z) => {
-          userZoomedRef.current = true;
-          setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)));
-        }}
-        showPages={showPages}
-        onTogglePages={() => setShowPages((v) => !v)}
-        canUndo={ink.past.length > 0}
-        canRedo={ink.future.length > 0}
-        pageInkCount={pageInkCount}
-      />
+      {!hideRibbon ? (
+        <OneNoteRibbon
+          ink={ink}
+          dispatch={dispatch}
+          page={selected}
+          zoom={zoom}
+          onZoom={(z) => {
+            userZoomedRef.current = true;
+            setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)));
+          }}
+          showPages={showPages}
+          onTogglePages={() => setShowPages((v) => !v)}
+          canUndo={ink.past.length > 0}
+          canRedo={ink.future.length > 0}
+          pageInkCount={pageInkCount}
+        />
+      ) : null}
 
-      <div style={{ display: "flex", minHeight: "560px", height: "calc(100vh - 118px)" }}>
+      <div style={{ display: "flex", minHeight: "560px", height: hideRibbon ? "calc(100vh - 28px)" : "calc(100vh - 118px)" }}>
         {showPages ? (
           <div style={{ width: "210px", flexShrink: 0, borderRight: "1px solid #d2d0ce", minHeight: 0 }}>
             <OneNotePageList pages={pages} selected={selected} onSelect={onSelect} label={pagesLabel} onAddPage={onAddPage} />

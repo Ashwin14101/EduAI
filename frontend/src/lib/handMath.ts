@@ -134,7 +134,7 @@ const SYMBOLS: Record<string, string> = {
   because: "∵",
 };
 
-const WORDS = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "exp", "lim", "max", "min", "det", "arg"]);
+const WORDS = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "exp", "lim", "max", "min", "det", "arg", "argmax", "argmin", "softmax", "Var", "Cov"]);
 const OPERATOR_TEXT = new Set(["=", "+", "−", "×", "·", "÷", "±", "≤", "≥", "≠", "≈", "→", "⇒", "←"]);
 
 const GAP_OP = 0.32; // space around operators, in em
@@ -159,12 +159,20 @@ function readRawGroup(src: string, start: number): { raw: string; next: number }
   return { raw: src.slice(i + 1), next: src.length };
 }
 
-const STACKED_BASES = new Set(["Σ", "∏", "lim"]);
+const STACKED_BASES = new Set(["Σ", "∏", "lim", "argmax", "argmin", "max", "min"]);
 const BB_MAP: Record<string, string> = { R: "ℝ", N: "ℕ", Z: "ℤ", C: "ℂ", Q: "ℚ" };
 
 /** Parse a LaTeX fragment into a small node tree. */
 export function parseHandMath(src: string): Node[] {
-  const text = src.replace(/\$/g, "");
+  const text = src
+    .replace(/\\\$/g, "\uFF04")
+    .replace(/\$/g, "")
+    .replace(/\uFF04/g, "$")
+    .replace(/\\\\([a-zA-Z]+)/g, "\\$1")
+    .replace(/\\(left|right)\b/g, "")
+    .replace(/\\vec\{([^}]+)\}/g, "$1\u20d7")
+    .replace(/\\hat\{([^}]+)\}/g, "$1\u0302")
+    .replace(/\\bar\{([^}]+)\}/g, "$1\u0304");
   let pos = 0;
 
   const readGroupNodes = (): Node[] => {
@@ -273,7 +281,7 @@ export function parseHandMath(src: string): Node[] {
           const { raw, next } = readRawGroup(text, pos);
           pos = next;
           nodes.push({ kind: "text", text: BB_MAP[raw.trim()] ?? raw.trim(), op: false });
-        } else if (cmd === "text" || cmd === "mathrm" || cmd === "operatorname" || cmd === "textbf" || cmd === "mathbf" || cmd === "mathit") {
+        } else if (cmd === "text" || cmd === "mathrm" || cmd === "operatorname" || cmd === "textbf" || cmd === "mathbf" || cmd === "mathit" || cmd === "mathcal") {
           const { raw, next } = readRawGroup(text, pos);
           pos = next;
           const clean = raw.trim();
@@ -282,7 +290,12 @@ export function parseHandMath(src: string): Node[] {
               nodes.push({ kind: "space" });
             }
             nodes.push({ kind: "text", text: clean, op: false });
-            nodes.push({ kind: "space" });
+            let look = pos;
+            while (look < text.length && text[look] === " ") look++;
+            const nextCh = text[look] ?? "";
+            if (nextCh !== "^" && nextCh !== "_" && nextCh !== "(" && nextCh !== ")" && nextCh !== ",") {
+              nodes.push({ kind: "space" });
+            }
           }
         } else if (cmd === "begin") {
           const { raw: envRaw, next } = readRawGroup(text, pos);

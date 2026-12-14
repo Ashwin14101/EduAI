@@ -202,3 +202,98 @@ def test_onenote_lecture_plan_returns_503_when_model_down(client: TestClient, mo
     monkeypatch.setattr(explain_api, "post_omniroute_chat", down)
     resp = client.post("/api/v1/explain/lecture/plan", json={"topic": "Gradient Descent"})
     assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_board_agent_humanizes_prose_preserves_multi_node_diagrams_and_trims_boxes() -> None:
+    async def fake_chat(*_a: Any, **_k: Any) -> str:
+        return json.dumps(
+            {
+                "summary": "Utility routing explained",
+                "steps": [
+                    {
+                        "step_number": 1,
+                        "title": "Routing Diagram & Tradeoffs",
+                        "narration": "We route queries using lambda one and lambda two weights.",
+                        "tool_calls": [
+                            {"tool": "draw_shape", "args": {"shape": "rect", "x1": 70, "y1": 90, "x2": 720, "y2": 320, "color": "green"}},
+                            {"tool": "write_note", "args": {"text": r"\lambda_1 and lambda_2 control Query -> Router <= budget", "x": 84, "y": 108}},
+                            {"tool": "draw_shape", "args": {"shape": "rect", "x1": 850, "y1": 100, "x2": 1040, "y2": 160}},
+                            {"tool": "write_text", "args": {"text": "Prompt", "x": 880, "y": 118}},
+                            {"tool": "draw_arrow", "args": {"x1": 1040, "y1": 130, "x2": 1130, "y2": 130}},
+                            {"tool": "draw_shape", "args": {"shape": "rect", "x1": 1130, "y1": 100, "x2": 1330, "y2": 160}},
+                            {"tool": "write_text", "args": {"text": "Router", "x": 1170, "y": 118}},
+                            {"tool": "draw_arrow", "args": {"x1": 1230, "y1": 160, "x2": 1230, "y2": 230}},
+                            {"tool": "draw_shape", "args": {"shape": "ellipse", "x1": 1120, "y1": 230, "x2": 1340, "y2": 290}},
+                            {"tool": "write_text", "args": {"text": "Model m_1", "x": 1165, "y": 248}},
+                        ],
+                    }
+                ],
+            }
+        )
+
+    resp = await run_board_agent(BoardAgentRequest(prompt="Explain utility routing"), ask_chat=fake_chat)
+    calls = resp.steps[0].tool_calls
+    # All 10 diagram + note calls preserved (no 6-call truncation)
+    assert len(calls) == 10
+    note_text = calls[1].args["text"]
+    assert "\\" not in note_text
+    assert "λ₁" in note_text and "λ₂" in note_text and "→" in note_text and "≤" in note_text
+    assert calls[-1].args["text"] == "Model m₁"
+    # Oversized 230px tall container box trimmed neatly below the single note
+    assert calls[0].args["y2"] < 230
+
+
+def test_checkpoint_and_mastery_eval_routes_save_flashcards_and_diagnose(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fake_cp_chat(*_a: Any, **_k: Any) -> str:
+        return json.dumps(
+            {
+                "agent_thought": "Verify student grasped utility tradeoff weights.",
+                "check_question": "What happens to U(m) when latency penalty λ₁ increases?",
+                "spoken_prompt": "Quick check on Part 1: what happens when lambda one increases?",
+                "hint": "Check the sign of the λ₁ · T(m) term.",
+                "quick_options": [
+                    "Slow models lose more utility so faster models become preferred",
+                    "Slow models gain higher utility",
+                    "Cost weight λ₂ becomes zero",
+                ],
+                "next_subtopic": "Dynamic Threshold Optimization",
+                "flashcards": [
+                    {
+                        "tag": "Formula",
+                        "front": "What is the LLM utility routing formula?",
+                        "back": "Quality minus weighted latency and cost penalties.",
+                        "formula_latex": r"U(m) = Q(m) - \lambda_1 T(m) - \lambda_2 C(m)",
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(explain_api, "post_omniroute_chat", fake_cp_chat)
+    cp_resp = client.post(
+        "/api/v1/explain/checkpoint",
+        json={"topic": "LLM Utility Routing", "part_number": 1, "part_title": "Core Utility", "summary": "Taught U(m)"},
+    )
+    assert cp_resp.status_code == 200, cp_resp.text
+    cp_body = cp_resp.json()
+    assert len(cp_body["flashcards"]) == 1
+    assert cp_body["flashcards"][0]["id"].startswith("card_")
+    assert "flashcards" in cp_body["saved_records_summary"].lower()
+
+    # Confused answer triggers targeted board remediation without passing mastery prematurely
+    eval_confused = client.post(
+        "/api/v1/explain/mastery-eval",
+        json={
+            "topic": "LLM Utility Routing",
+            "part_number": 1,
+            "check_question": cp_body["check_question"],
+            "student_answer": "I am confused — please re-explain simpler",
+        },
+    )
+    assert eval_confused.status_code == 200
+    assert eval_confused.json()["understood"] is False
+    assert eval_confused.json()["remediation_board_prompt"] != ""
+
+

@@ -40,8 +40,8 @@ class Settings(BaseSettings):
     OMNIROUTE_BASE_URL: str = "http://127.0.0.1:20128/v1"
     OMNIROUTE_API_KEY: str = ""
     OMNIROUTE_CHAT_MODEL: str = "antigravity/gemini-3-flash"
-    OMNIROUTE_FAST_MODEL: str = "omni-channel-combo"
-    OMNIROUTE_REASONING_MODEL: str = "antigravity/gemini-3-flash"
+    OMNIROUTE_FAST_MODEL: str = "gh/gpt-4o"
+    OMNIROUTE_REASONING_MODEL: str = "gh/gpt-4.1"
     OMNIROUTE_IMAGE_MODEL: str = "antigravity/gemini-3.1-flash-image"
 
     # CORS

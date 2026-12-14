@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import tempfile
 from typing import Any
@@ -15,7 +16,7 @@ router = APIRouter()
 class SpeakRequest(BaseModel):
     """Synthesize speech audio with word-level millisecond cue markers."""
 
-    text: str = Field(..., min_length=1, max_length=1200)
+    text: str = Field(..., min_length=1, max_length=2000)
     voice: str = Field(default="en-IN-NeerjaNeural")
     rate: str = Field(default="+0%")
 
@@ -33,37 +34,42 @@ def _synthetic_word_cues(text: str) -> list[dict[str, Any]]:
 
 @router.post("/speak")
 async def synthesize_speech(body: SpeakRequest) -> dict[str, Any]:
-    """Synthesize spoken lesson segment with WordBoundary cues (graceful browser fallback)."""
-    cues: list[dict[str, Any]] = []
-    audio_chunks: list[bytes] = []
-
+    """Synthesize spoken lesson segment with WordBoundary cues (retries transient edge-tts socket drops)."""
     try:
         import edge_tts
 
-        communicate = edge_tts.Communicate(
-            body.text,
-            voice=body.voice,
-            rate=body.rate,
-            boundary="WordBoundary",
-        )
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_chunks.append(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                cues.append(
-                    {
-                        "word": str(chunk.get("text", "")),
-                        "offset_ms": round(int(chunk.get("offset", 0)) / 10000, 1),
-                        "duration_ms": round(int(chunk.get("duration", 0)) / 10000, 1),
-                    }
+        for attempt in range(2):
+            cues: list[dict[str, Any]] = []
+            audio_chunks: list[bytes] = []
+            try:
+                communicate = edge_tts.Communicate(
+                    body.text,
+                    voice=body.voice,
+                    rate=body.rate,
+                    boundary="WordBoundary",
                 )
-        if audio_chunks:
-            encoded = base64.b64encode(b"".join(audio_chunks)).decode("ascii")
-            return {
-                "mode": "edge_tts",
-                "audio_data_url": f"data:audio/mpeg;base64,{encoded}",
-                "word_cues": cues or _synthetic_word_cues(body.text),
-            }
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        audio_chunks.append(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":
+                        cues.append(
+                            {
+                                "word": str(chunk.get("text", "")),
+                                "offset_ms": round(int(chunk.get("offset", 0)) / 10000, 1),
+                                "duration_ms": round(int(chunk.get("duration", 0)) / 10000, 1),
+                            }
+                        )
+                if audio_chunks:
+                    encoded = base64.b64encode(b"".join(audio_chunks)).decode("ascii")
+                    return {
+                        "mode": "edge_tts",
+                        "audio_data_url": f"data:audio/mpeg;base64,{encoded}",
+                        "word_cues": cues or _synthetic_word_cues(body.text),
+                    }
+            except Exception:
+                if attempt == 0:
+                    await asyncio.sleep(0.18)
+                    continue
     except Exception:
         pass
 

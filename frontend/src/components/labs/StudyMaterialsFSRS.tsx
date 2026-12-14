@@ -190,7 +190,7 @@ export function StudyMaterialsFSRS({ packs, selectedPackId }: StudyMaterialsFSRS
                 Card {activeCardIdx + 1} / {cards.length} · Topic: <strong style={{ color: "#ffb700" }}>{currentCard.topic}</strong>
               </span>
               <span>
-                Stability: {currentCard.stability.toFixed(2)}d · Reps: {currentCard.reps}
+                Stability: {(currentCard.stability ?? 2.5).toFixed(2)}d · Reps: {currentCard.reps ?? 0}
                 {currentCard.next_interval_hours !== undefined && ` · Next: ${currentCard.next_interval_hours}h`}
               </span>
             </div>

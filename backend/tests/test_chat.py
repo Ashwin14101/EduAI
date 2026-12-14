@@ -177,3 +177,22 @@ def test_ask_reports_no_match_without_inventing(
 def test_ask_validates_input(client: TestClient) -> None:
     assert client.post("/api/v1/chat/ask", json={"material_ids": [], "question": "hello"}).status_code == 422
     assert client.post("/api/v1/chat/ask", json={"material_ids": ["x"], "question": "hi"}).status_code == 422
+
+
+def test_overview_question_on_selected_notes_returns_passages_instead_of_no_match(
+    client: TestClient, test_material: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def ok(*_a: Any, **_k: Any) -> str:
+        return "These notes cover gradient descent weight updates [1] and overfitting [2]."
+
+    monkeypatch.setattr(answer_mod, "post_omniroute_chat", ok)
+    resp = client.post(
+        "/api/v1/chat/ask",
+        json={"material_ids": [test_material], "question": "Summarize the main key points in my notes"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["no_match"] is False
+    assert body["mode"] == "llm"
+    assert len(body["citations"]) == 2
+

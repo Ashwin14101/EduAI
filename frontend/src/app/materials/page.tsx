@@ -63,6 +63,12 @@ export default function MaterialsPage() {
 
   useEffect(() => {
     refreshPacks();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "flashcards") {
+        setActiveTab("flashcards");
+      }
+    }
   }, []);
 
   const handleUpload = async () => {
@@ -266,14 +272,14 @@ export default function MaterialsPage() {
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <Link
-                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(compiledResult.title)}&pack=${encodeURIComponent(compiledResult.pack_id)}&mode=lecture`}
                   className="btn btn-primary"
                   style={{ borderRadius: "999px" }}
                 >
                   Write on OneNote AI <ArrowRight size={14} />
                 </Link>
                 <Link
-                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(compiledResult.title)}&pack=${encodeURIComponent(compiledResult.pack_id)}&mode=lecture`}
                   className="btn btn-teal"
                   style={{ borderRadius: "999px" }}
                 >

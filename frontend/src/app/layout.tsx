@@ -19,10 +19,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=function(r){if(!r)return;var w=[r];var q=r.querySelectorAll?r.querySelectorAll("*"):[];for(var i=0;i<q.length;i++)w.push(q[i]);for(var j=0;j<w.length;j++){var e=w[j];if(!e.attributes)continue;for(var k=e.attributes.length-1;k>=0;k--){var n=e.attributes[k].name;if(n.indexOf("rtrvr-")===0)e.removeAttribute(n);}}};s(document.documentElement);var o=new MutationObserver(function(m){for(var i=0;i<m.length;i++){var t=m[i];if(t.type==="attributes"&&t.attributeName&&t.attributeName.indexOf("rtrvr-")===0&&t.target&&t.target.removeAttribute){t.target.removeAttribute(t.attributeName);}else if(t.addedNodes){for(var j=0;j<t.addedNodes.length;j++)s(t.addedNodes[j]);}}});o.observe(document.documentElement,{attributes:true,childList:true,subtree:true});window.addEventListener("load",function(){setTimeout(function(){o.disconnect();},4000);},{once:true});}catch(_){}})();`,
+          }}
+        />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         <ThreeDProvider>
-          <div className="app-shell" style={{ position: "relative", zIndex: 1 }}>
+          <div className="app-shell" style={{ position: "relative", zIndex: 1 }} suppressHydrationWarning>
             <AppChrome
               footer={
                 <footer className="footer" role="contentinfo">
