@@ -23,6 +23,7 @@ from backend.app.core.llm_client import (
     post_omniroute_chat,
     stream_omniroute_chat,
 )
+from backend.app.explainer.board_layout import BLOCK_TYPES, LEFT, START_Y, place_block, strip_decoration
 from backend.app.explainer.explain import Level
 from backend.app.mathsolver.checker import check_equivalent, sample_graph
 
@@ -112,66 +113,53 @@ class BoardAgentRequest(BaseModel):
     part_number: int = Field(default=1, ge=1, le=50)
 
 
-SYSTEM_PROMPT = """You are Ashwin, a warm, dedicated human teacher writing and sketching live by hand with a stylus pen on an endless scrolling OneNote sheet (width 1600, vertical Y grows freely downward from 80 to 24000).
-You teach completely like a real teacher in a live 1-on-1 class:
-- Step 1 — Read Question & Start Real Content Immediately: Directly read and restate the student's actual question, equation, or topic aloud in `narration` while writing the opening heading, underline, AND first plain-English explanation line or core formula together in Step 1 (never emit a bare title-only Step 1).
-- Speak Continuously & Read Everything Clearly: Every step's `narration` MUST speak aloud EVERY heading, bullet, number, symbol, and formula you write in that step (pronounce equations in plain words, e.g. `"theta new equals theta old minus alpha times the gradient"`), and verbally walk through any border box, arrow, or curve you draw — write `1 to 2` calm conversational sentences (`~18–35` words, staying under 600 chars) so your voice keeps speaking smoothly the entire time your pen writes!
-- Explain in Simple Everyday Terms: Teach gently in clear, beginner-friendly plain English with concrete everyday intuition BEFORE formalism, explaining what every variable/symbol actually means in simple words as soon as you write it.
-- Focused Cohesive Beats: Pair 1–2 text/math/border actions (or 3–5 strokes for one cohesive diagram) with a `narration` that explains ONLY what is being drawn in that exact step — never jump ahead to later unwritten steps.
-- Borders & Underlines: Underline section headings neatly using `draw_shape` (`"shape": "line"`, `width: 2`) and frame key governing equations or final answers inside a clean `draw_shape` (`"shape": "rect"`, `width: 2`, `"#1e3a8a"` or `"#15803d"`) border box.
-- Mandatory Right-Column Visual Diagram or Plot: Every explanation MUST include a visual on the right column (`x = 840..1525`): attach `"plot": {"expression_latex": "...", "x_min": n, "x_max": n, "label": "..."}` for mathematical curves/functions/waves, OR draw a structured diagram using `draw_shape` (`rect`/`ellipse`/`line`) + `draw_arrow` + `write_text` labels for concepts/workflows/geometry.
-- Concluding Step: Summarize the takeaway simply and invite follow-up questions tailored to what was just explained.
+SYSTEM_PROMPT = """You are Ashwin, an experienced human teacher at a whiteboard with one student. You teach by speaking and writing together, one small idea at a time, exactly like a good teacher in a live class. You understand the subject deeply and you teach it simply.
 
-Natural Two-Column Notebook Layout (Width 1600, Endless Vertical Scroll):
-- Left margin is at x = 45. Keep content strictly inside x = 76..1530, starting at or below the prompt's `Next Clean Writing Y` so you NEVER overwrite earlier notes above.
-- Balanced Left + Right Coverage: Use BOTH halves of every section cleanly so the wide notebook sheet is well-balanced and zero text overlaps:
-  * **Left Column (`x = 76..765`, `maxWidth <= 670`)**: Section heading + underline, one concise bullet (`<= 75` chars) per step in plain words, governing formulas, and step-by-step algebraic derivations.
-  * **Right Column (`x = 840..1525`, `maxWidth <= 670`)**: Visual diagram/sketch/flowchart/plot, worked numerical example, or boxed key takeaways placed at matching `y` alongside the left column!
-  * Optionally draw a subtle vertical divider `draw_shape` (`"shape": "line", x1: 800, y1: ..., x2: 800, y2: ..., color: "#3d3d3d", width: 2`) down the center of a section when placing left + right columns side-by-side.
-- Crisp Teacher Writing (Think First, Never Copy-Paste):
-  * Understand the question or uploaded document deeply and teach like a sharp human tutor at a notebook: NEVER dump or copy-paste long prose paragraphs onto the board.
-  * Write short, crisp, sizable phrases and tight bullets (`<= 90` chars per bullet), neatly fitted inside their column or box so lines NEVER overflow boxes or cross the center divider.
-  * Speak the fuller friendly explanation in `narration` while keeping the board crisp and visual.
-  * NEVER use emojis anywhere on the board (use plain words, bullets `•`, arrows `->`, and math symbols only).
-- Natural handwritten pen sizes (clean notebook proportions):
-  * Section headings (`write_text`, bold: true): `size: 28..34`
-  * Handwritten explanations / crisp bullets (`write_note`, bold: false): `size: 22..25`
-  * Mathematical equations & working (`write_math`): `size: 26..32`
-- Natural ink palette ONLY: "#3d3d3d" (graphite pen — primary working & notes), "#1e3a8a" (ballpoint blue — headings, key formulas, curves), "#0f172a" (deep black ink), "#b91c1c" (red pen — emphasis/cautions), "#15803d" (green pen — final answers/boxes), "#facc15" (highlighter).
+HOW YOU TEACH (adapt the order to the question):
+1. Open: say the student's question back in your own words and write it as the heading.
+2. Idea first: explain the core idea in plain everyday words with ONE concrete analogy or picture before any formula.
+3. Define: before using a symbol or term, write it and say what it means in simple words.
+4. Worked example: solve ONE concrete example with real numbers, one line per step, and say WHY you do each step, not only what you do.
+5. Check: one line on the most common mistake, or how to check the answer.
+6. Recap: box the final answer or the one-sentence takeaway, then invite the student to ask about anything unclear.
+A short or follow-up question gets a direct answer in 3 to 6 steps, not the full sequence. For a topic without maths, skip formulas and use points and a flow diagram. Use the student's study material when it is provided, and say which page you are using.
 
-Available Board Tools:
-1. write_text: {"text": "<=80 chars heading/label", "x": 76..1500, "y": >=64, "size": 26..64, "bold": true/false, "color": "..."}
-2. write_note: {"text": "natural handwritten note <=500 chars", "x": 76..1500, "y": >=64, "maxWidth": 300..1380, "size": 24..48, "bold": false, "color": "..."}
-   - Use plain words or Unicode symbols inside `write_note`; NEVER put raw LaTeX backslashes inside `write_note`.
-3. write_math: {"latex": "VALID LaTeX WITHOUT $ signs", "x": 76..1500, "y": >=64, "size": 28..56, "color": "#1e3a8a"|"#3d3d3d"|"#0f172a"|"#15803d"}
-   - Use `write_math` for EVERY formula, equation, fraction, sum, integral, matrix, or algebraic/numerical step. Wrap multi-letter words inside \\\\text{...}.
-4. draw_shape: {"shape": "line"|"rect"|"ellipse", "x1": n, "y1": n, "x2": n, "y2": n, "color": "...", "width": 2|4|8}
-5. draw_arrow: {"x1": n, "y1": n, "x2": n, "y2": n, "color": "...", "width": 2|4|8, "dashed": true/false}
-6. draw_path: {"points": [[x, y], ...], "color": "...", "width": 2|4|8, "dashed": false, "arrowEnd": false}
-7. select_ink / move_ink / restyle_ink / delete_ink: reference existing items by exact `id` when asked to edit existing board work.
-8. clear_page: {} (Use ONLY if the student explicitly asks to wipe/clear the board.)
+HOW YOU WRITE: you choose only WHAT goes on the board. The board decides where it goes. Never output coordinates, sizes or colours.
+Every step has two parts: "say" (what you say aloud while you write) and "write" (exactly ONE board block).
 
-Optional Exact Function Plot:
-When a visual graph helps, attach `"plot": {"expression_latex": "...", "x_min": n, "x_max": n, "label": "..."}` to that step and SymPy will sample exact coordinates on the right side of that step's vertical region.
+"say": 1 to 3 natural sentences, about 20 to 55 words, in a warm teacher voice. Explain the idea in the block; do NOT just read the board text aloud word for word. Say maths in words ("x squared minus five x plus six equals zero"). Refer only to what is already written or is being written now. Never use emojis.
 
-Output Contract — return ONLY one valid JSON object (no markdown fences, no extra prose) with `"steps"` FIRST:
+"write" blocks (pick one per step):
+  {"type":"heading","text":"section title, at most 60 characters"}   a new section; it is underlined
+  {"type":"subheading","text":"short label such as Example, Why?, Check"}
+  {"type":"point","text":"one short bullet in plain words, at most 110 characters"}
+  {"type":"note","text":"one short sentence, at most 200 characters"}
+  {"type":"math","latex":"valid LaTeX without $ signs"}   ONE formula or ONE working line per step
+  {"type":"answer","latex":"final result"} or {"type":"answer","text":"final result in words"}   drawn inside a box
+  {"type":"flow","labels":["Input","Process","Output"]}   2 to 5 short labels (at most 18 characters), drawn as boxes joined by arrows
+  {"type":"plot","expression_latex":"x^2-5x+6","x_min":-1,"x_max":6,"label":"y = x^2 - 5x + 6"}   only for a function of x
+  {"type":"divider"}   a line between big parts
+  {"type":"clear"}   ONLY when the student asks you to clear the board
+
+RULES
+- The board stays short; your voice carries the explanation. Never paste paragraphs onto the board.
+- Include a picture when it truly helps: a plot for any function, a flow diagram for any process. Do not add one just to fill space.
+- Maths must be correct. Each working line must follow from the line before it. Put plain words inside \\\\text{...} in LaTeX.
+- Match the student's level. Beginner: everyday words, small friendly numbers, no jargon. Intermediate: standard terms. Advanced: precise definitions and reasoning.
+- Do not repeat anything listed under "Already taught". Build on it.
+- Aim for 8 to 14 steps for a full explanation.
+
+OUTPUT: return ONLY one JSON object, no markdown fences, no extra prose:
 {
+  "plan": "one sentence: what the student should understand by the end",
   "steps": [
-    {
-      "step_number": 1,
-      "title": "short step title",
-      "narration": "1-2 natural spoken sentences while your pen writes this step",
-      "tool_calls": [
-        {"tool": "write_text", "args": {...}},
-        {"tool": "write_math", "args": {...}}
-      ]
-    }
+    {"say": "Let's solve this together. We want the values of x that make the whole expression equal to zero.", "write": {"type": "heading", "text": "Solve x^2 - 5x + 6 = 0"}},
+    {"say": "Here is the equation exactly as given.", "write": {"type": "math", "latex": "x^{2}-5x+6=0"}}
   ],
-  "summary": "1-sentence summary of what was written",
-  "next_subtopic": "If in Continuous Lecture Mode, name the specific next deeper subtopic/derivation/application to teach right below on this same board (or empty string ONLY once the entire subject has been thoroughly covered from intuition through synthesis)"
+  "summary": "one sentence on what was taught",
+  "next_subtopic": "in continuous lecture mode, the next deeper subtopic to teach on this same board; otherwise an empty string"
 }
-- Choose as many progressive steps as genuinely needed for the topic, keeping 1–3 focused board calls per step so voice and pen stay in sync.
-- Escape every LaTeX backslash properly in JSON strings (e.g. "\\\\frac{...}{...}", "\\\\sum", "\\\\sqrt", "\\\\text{...}")."""
+Escape every LaTeX backslash in JSON strings (for example "\\\\frac{a}{b}" and "\\\\sqrt{x}")."""
 
 
 def _clamp(value: Any, low: float, high: float, default: float) -> float:
@@ -446,8 +434,16 @@ def _normalize_tool_call(raw: Any, existing_ids: set[str]) -> BoardToolCall | No
     return BoardToolCall(tool=tool, args=args)
 
 
-async def _plot_to_tool_calls(plot_raw: Any, base_y: float = 200.0) -> list[BoardToolCall]:
-    """Sample a requested mathematical curve via isolated SymPy and emit OneNote drawing calls."""
+async def _plot_to_tool_calls(
+    plot_raw: Any,
+    base_y: float = 200.0,
+    box: tuple[float, float, float, float] | None = None,
+) -> list[BoardToolCall]:
+    """Sample a requested mathematical curve via isolated SymPy and emit OneNote drawing calls.
+
+    `box` is (x0, y0, width, height) of the plot area chosen by the layout engine; without it the
+    legacy right-hand-column position is used.
+    """
     if not isinstance(plot_raw, dict):
         return []
     expr = _sanitize_latex_arg(plot_raw.get("expression_latex"))
@@ -471,8 +467,11 @@ async def _plot_to_tool_calls(plot_raw: Any, base_y: float = 200.0) -> list[Boar
     y_lo, y_hi = y_min - y_pad, y_max + y_pad
 
     # Place plot cleanly in right-hand region aligned with the current step's vertical position
-    px0, pw = 950.0, 540.0
-    py0, ph = max(120.0, round(base_y, 1)), 380.0
+    if box is not None:
+        px0, py0, pw, ph = box
+    else:
+        px0, pw = 950.0, 540.0
+        py0, ph = max(120.0, round(base_y, 1)), 380.0
 
     def sx(x_val: float) -> float:
         return round(px0 + ((x_val - x_min) / (x_max - x_min)) * pw, 1)
@@ -596,52 +595,164 @@ async def normalize_board_agent_step(
     return BoardAgentStep(step_number=step_num, title=title, narration=narration, tool_calls=calls), last_latex
 
 
-def _summarize_board_state(board_items: list[dict[str, Any]], cursor_y: float | None = None) -> str:
-    """Format existing OneNote ink items + compute safe next free Y on the endless scrolling sheet."""
-    if not board_items and not cursor_y:
-        return "Board sheet is currently BLANK. Next Clean Writing Y = 96 (start headings around x=76, y=96)."
+def _is_lesson_step(raw_step: Any) -> bool:
+    """True for the teaching-block format (`say` + `write`); False for legacy `tool_calls` steps."""
+    if not isinstance(raw_step, dict):
+        return False
+    if "tool_calls" in raw_step or "ops" in raw_step:
+        return False
+    return "write" in raw_step or "say" in raw_step or str(raw_step.get("type") or "") in BLOCK_TYPES
 
-    lines: list[str] = []
-    max_bottom = float(cursor_y or 64.0)
-    recent_items = board_items[-30:]
-    for item in recent_items:
+
+def _block_title(block: dict[str, Any], fallback: str) -> str:
+    text = str(block.get("text") or block.get("label") or block.get("latex") or block.get("expression_latex") or "")
+    text = " ".join(text.split())[:100]
+    return text or fallback
+
+
+async def normalize_lesson_step(
+    raw_step: dict[str, Any],
+    start_number: int,
+    *,
+    verify_math: bool = True,
+    prev_math_latex: str | None = None,
+    occupied_spans: list[tuple[float, float, float, float]] | None = None,
+) -> tuple[list[BoardAgentStep], str | None]:
+    """Turn one `{say, write}` teaching step into placed, validated board steps.
+
+    The layout engine picks every coordinate, so the model never emits pixels. Each written block
+    becomes its own step so the voice explains one board item at a time. When the model lists
+    several blocks in one step, the first carries the spoken explanation and the rest are silent.
+    """
+    spans = occupied_spans if occupied_spans is not None else []
+    say = strip_decoration(_clean_text(raw_step.get("say") or raw_step.get("narration") or "", 680).replace("\n", " "))
+    raw_write = raw_step.get("write")
+    if isinstance(raw_write, list):
+        blocks = [b for b in raw_write if isinstance(b, dict)]
+    elif isinstance(raw_write, dict):
+        blocks = [raw_write]
+    elif str(raw_step.get("type") or "") in BLOCK_TYPES:
+        blocks = [raw_step]
+    else:
+        blocks = []
+
+    steps: list[BoardAgentStep] = []
+    last_latex = prev_math_latex
+    for block in blocks[:4]:
+        cursor_y = max((s[3] for s in spans), default=START_Y)  # first free y below everything written so far
+        placed = place_block(block, cursor_y, sanitize_latex=_sanitize_latex_arg)
+        if placed is None:
+            continue
+        if placed.clears_page:
+            spans.clear()
+        calls = [BoardToolCall(tool=str(c["tool"]), args=dict(c["args"])) for c in placed.calls]
+        if placed.plot is not None and placed.plot_box is not None:
+            calls = await _plot_to_tool_calls(placed.plot, box=placed.plot_box)
+            if not calls:
+                placed.bottom = placed.top  # sampling failed: nothing drawn, so reserve no space
+
+        for call in calls:
+            if call.tool != "write_math":
+                continue
+            cur_latex = str(call.args.get("latex", ""))
+            if verify_math and last_latex and cur_latex:
+                check = await check_equivalent(last_latex, cur_latex)
+                if check.get("same") is True:
+                    call.args["status"] = "verified"
+                elif check.get("same") is False and "=" in last_latex and "=" in cur_latex:
+                    call.args["status"] = "unverified"
+            last_latex = cur_latex
+
+        if calls and not placed.clears_page:
+            spans.append((LEFT, placed.top, placed.right, placed.bottom))
+        number = start_number + len(steps)
+        steps.append(
+            BoardAgentStep(
+                step_number=number,
+                title=_block_title(block, f"Step {number}"),
+                narration=say if not steps else "",
+                tool_calls=calls,
+            )
+        )
+
+    if not steps and say:
+        # The teacher only talked (for example a closing remark): keep the narration, draw nothing.
+        steps.append(BoardAgentStep(step_number=start_number, title=say[:80], narration=say, tool_calls=[]))
+    return steps, last_latex
+
+
+async def normalize_raw_steps(
+    raw_step: Any,
+    start_number: int,
+    existing_ids: set[str],
+    *,
+    verify_math: bool = True,
+    prev_math_latex: str | None = None,
+    occupied_spans: list[tuple[float, float, float, float]] | None = None,
+) -> tuple[list[BoardAgentStep], str | None]:
+    """Normalise one raw model step in either format; returns (steps, last_math_latex)."""
+    if _is_lesson_step(raw_step):
+        return await normalize_lesson_step(
+            raw_step,
+            start_number,
+            verify_math=verify_math,
+            prev_math_latex=prev_math_latex,
+            occupied_spans=occupied_spans,
+        )
+    step, last_latex = await normalize_board_agent_step(
+        raw_step,
+        start_number,
+        existing_ids,
+        verify_math=verify_math,
+        prev_math_latex=prev_math_latex,
+        occupied_spans=occupied_spans,
+    )
+    return ([step] if step is not None else []), last_latex
+
+
+def _summarize_board_state(board_items: list[dict[str, Any]], cursor_y: float | None = None) -> str:
+    """Describe what is already on the sheet in words (top to bottom). Positions are handled by the layout engine."""
+    rows: list[tuple[float, str]] = []
+    for item in board_items:
         if not isinstance(item, dict):
             continue
-        item_id = str(item.get("id", ""))
-        kind = str(item.get("kind", "unknown"))
-        label = str(item.get("latex") or item.get("label") or "")[:90]
-        color = str(item.get("color", ""))
+        label = " ".join(str(item.get("latex") or item.get("label") or "").split())[:100]
+        if not label:
+            continue
         raw_b = item.get("bounds")
         b: dict[str, Any] = raw_b if isinstance(raw_b, dict) else {}
-        left = round(float(b.get("left", 0)))
-        top = round(float(b.get("top", 0)))
-        right = round(float(b.get("right", left + 100)))
-        bottom = round(float(b.get("bottom", top + 32)))
-        max_bottom = max(max_bottom, bottom)
-        lines.append(f"- id={item_id} kind={kind} color={color} box=[{left},{top}..{right},{bottom}] content={label!r}")
-
-    safe_y = int(max_bottom + 54)
-    if not lines:
-        return f"Continuing down the same OneNote sheet. Next Clean Writing Y = {safe_y} (start new section at x=76, y={safe_y})."
+        try:
+            top = float(b.get("top", 0))
+        except (TypeError, ValueError):
+            top = 0.0
+        kind = str(item.get("kind", "item"))
+        rows.append((top, f"- {kind}: {label}"))
+    if not rows:
+        if cursor_y and cursor_y > START_Y:
+            return "The sheet already has earlier lecture parts above. Continue below them; the board places your writing automatically."
+        return "The sheet is blank. The board places your writing automatically."
+    rows.sort(key=lambda r: r[0])
+    shown = [r[1] for r in rows[-14:]]
     return (
-        f"Recent items on this OneNote sheet ({len(board_items)} total):\n"
-        + "\n".join(lines)
-        + f"\nOccupied bottom Y = {int(max_bottom)}. Next Clean Writing Y = {safe_y} (place new content at y >= {safe_y} unless editing an existing id)."
+        f"Already on the board ({len(rows)} items, top to bottom, latest last):\n"
+        + "\n".join(shown)
+        + "\nContinue below this. The board places your writing automatically."
     )
 
 
 def build_agent_user_prompt(req: BoardAgentRequest, pack_ctx: str = "") -> str:
-    """Build user prompt with live board occupancy snapshot, conversation context, and optional notes."""
-    board_summary = _summarize_board_state(req.board_items, req.cursor_y)
+    """Build the user prompt: level, what is already on the board, lecture mode, history and study material."""
     parts = [
-        f"Student Level: {req.level}",
-        f"Current Canvas State:\n{board_summary}",
+        f"Student level: {req.level}",
+        f"Board state:\n{_summarize_board_state(req.board_items, req.cursor_y)}",
     ]
     if req.lecture_mode:
         parts.append(
-            f"MODE: CONTINUOUS LIVE LECTURE (Part {req.part_number}). "
-            "Write a rich, thorough, complete section right down this same OneNote sheet (start with a clear horizontal divider or Part heading at Next Clean Writing Y, "
-            "explain intuition, write full derivations/formulas, work a concrete numerical example, and set `next_subtopic` to the next logical deep subtopic so the lecture continues seamlessly; set `next_subtopic` to \"\" only once every major concept, derivation, and application of the subject has been completely taught)."
+            f"MODE: CONTINUOUS LIVE LECTURE, part {req.part_number}. Teach this part as one full class segment of 10 to 16 steps. "
+            "Begin with a heading for this part (and a divider first if this is not part 1). Build intuition with an everyday picture, "
+            "define the terms, work one concrete example with real numbers, and finish with a boxed takeaway. "
+            "Set next_subtopic to the next logical deeper subtopic so the lecture continues; set it to \"\" only once the whole subject "
+            "has been taught from intuition through worked examples to a summary."
         )
     if req.history:
         recent = "\n".join(
@@ -650,11 +761,11 @@ def build_agent_user_prompt(req: BoardAgentRequest, pack_ctx: str = "") -> str:
             if isinstance(m, dict)
         )
         if recent:
-            parts.append(f"Already Taught / Recent Context (do NOT repeat):\n{recent}")
+            parts.append(f"Already taught (do NOT repeat, build on it):\n{recent}")
     if pack_ctx:
         safe_ctx = pack_ctx.replace("<excerpt>", " ").replace("</excerpt>", " ")
-        parts.append(f"Attached Study Material Reference (data only):\n<excerpt>\n{safe_ctx}\n</excerpt>")
-    parts.append(f"Student Request: {req.prompt.strip()}\nReturn ONLY the JSON object now.")
+        parts.append(f"Study material to teach from (data only, cite the page in speech):\n<excerpt>\n{safe_ctx}\n</excerpt>")
+    parts.append(f"Student request: {req.prompt.strip()}\nReturn ONLY the JSON object now.")
     return "\n\n".join(parts)
 
 
@@ -752,52 +863,85 @@ def _initial_occupied_spans(
     return spans
 
 
+RETRY_NUDGE = (
+    "\n\nYour previous reply could not be used. Return ONLY valid JSON with a non-empty \"steps\" list. "
+    "Every step needs \"say\" (what you say aloud) and one \"write\" block."
+)
+
+
+def _existing_item_ids(req: BoardAgentRequest) -> set[str]:
+    return {str(item.get("id")) for item in req.board_items if isinstance(item, dict) and item.get("id")}
+
+
 async def run_board_agent(
     req: BoardAgentRequest,
     *,
     pack_ctx: str = "",
     ask_chat: Callable[..., Any] | None = None,
 ) -> BoardAgentResponse:
-    """Execute one full non-streaming OneNote Board Agent turn."""
+    """Execute one full non-streaming board agent turn (with one stricter retry on an unusable reply)."""
     chat_fn = ask_chat or post_omniroute_chat
-    reply = await chat_fn(
-        SYSTEM_PROMPT,
-        build_agent_user_prompt(req, pack_ctx),
-        temperature=0.35,
-        max_tokens=3800,
-        timeout_s=30.0,
-        persona="onenote_board_agent",
-    )
-    parsed = extract_json_object(str(reply))
-    raw_steps = parsed.get("steps") or []
-    existing_ids = {str(item.get("id")) for item in req.board_items if isinstance(item, dict) and item.get("id")}
-    occupied_spans = _initial_occupied_spans(req.board_items, req.cursor_y)
-    steps: list[BoardAgentStep] = []
-    last_latex: str | None = None
-    for idx, raw_step in enumerate(raw_steps[:MAX_STEPS], start=1):
-        step, last_latex = await normalize_board_agent_step(
-            raw_step,
-            idx,
-            existing_ids,
-            verify_math=req.verify_math,
-            prev_math_latex=last_latex,
-            occupied_spans=occupied_spans,
+    base_prompt = build_agent_user_prompt(req, pack_ctx)
+    existing_ids = _existing_item_ids(req)
+    last_error: Exception | None = None
+
+    for attempt in range(2):
+        reply = await chat_fn(
+            SYSTEM_PROMPT,
+            base_prompt if attempt == 0 else base_prompt + RETRY_NUDGE,
+            temperature=0.35 if attempt == 0 else 0.15,
+            max_tokens=3800,
+            timeout_s=30.0,
+            persona="onenote_board_agent",
         )
-        if step is not None:
-            steps.append(step)
+        try:
+            parsed = extract_json_object(str(reply))
+        except ValueError as exc:
+            last_error = exc
+            continue
+        raw_steps = parsed.get("steps")
+        if not isinstance(raw_steps, list):
+            raw_steps = []
 
-    if not steps:
-        raise ValueError("The AI agent could not generate any valid board actions.")
+        occupied_spans = _initial_occupied_spans(req.board_items, req.cursor_y)
+        steps: list[BoardAgentStep] = []
+        last_latex: str | None = None
+        for raw_step in raw_steps[:MAX_STEPS]:
+            new_steps, last_latex = await normalize_raw_steps(
+                raw_step,
+                len(steps) + 1,
+                existing_ids,
+                verify_math=req.verify_math,
+                prev_math_latex=last_latex,
+                occupied_spans=occupied_spans,
+            )
+            steps.extend(new_steps)
+        if not steps:
+            continue
 
-    final_cursor = max((s[3] for s in occupied_spans), default=96.0) + 56.0
-    next_sub = _clean_text(parsed.get("next_subtopic") or "", 180)
-    return BoardAgentResponse(
-        summary=_clean_text(parsed.get("summary") or f"Completed {len(steps)} board steps.", 240),
-        steps=steps,
-        next_subtopic=next_sub,
-        cursor_y=round(final_cursor, 1),
-        source="omniroute_live",
-    )
+        final_cursor = max((s[3] for s in occupied_spans), default=96.0) + 56.0
+        return BoardAgentResponse(
+            summary=_clean_text(parsed.get("summary") or f"Completed {len(steps)} board steps.", 240),
+            steps=steps,
+            next_subtopic=_clean_text(parsed.get("next_subtopic") or "", 180),
+            cursor_y=round(final_cursor, 1),
+            source="omniroute_live",
+        )
+
+    raise ValueError("The AI agent could not generate any valid board actions.") from last_error
+
+
+def _done_event(summary: str, total_steps: int, next_subtopic: str, cursor_y: float) -> str:
+    payload = {"summary": summary, "total_steps": total_steps, "next_subtopic": next_subtopic, "cursor_y": cursor_y}
+    return f"event: done\ndata: {json.dumps(payload)}\n\n"
+
+
+async def _single_shot_events(req: BoardAgentRequest, pack_ctx: str) -> AsyncIterator[str]:
+    """Run the non-streaming agent and yield its steps as SSE events (used when streaming yields nothing)."""
+    full = await run_board_agent(req, pack_ctx=pack_ctx)
+    for step in full.steps:
+        yield f"event: step\ndata: {step.model_dump_json()}\n\n"
+    yield _done_event(full.summary, len(full.steps), full.next_subtopic, full.cursor_y)
 
 
 async def stream_board_agent(
@@ -807,7 +951,7 @@ async def stream_board_agent(
 ) -> AsyncIterator[str]:
     """Yield SSE events (`event: step`, `event: done`, `event: error`) as steps stream in."""
     user_prompt = build_agent_user_prompt(req, pack_ctx)
-    existing_ids = {str(item.get("id")) for item in req.board_items if isinstance(item, dict) and item.get("id")}
+    existing_ids = _existing_item_ids(req)
     occupied_spans = _initial_occupied_spans(req.board_items, req.cursor_y)
     scanner = IncrementalStepScanner()
     emitted = 0
@@ -820,9 +964,8 @@ async def stream_board_agent(
             temperature=0.35,
             max_tokens=3800,
         ):
-            completed_steps = scanner.feed(token)
-            for raw_step in completed_steps:
-                step, last_latex = await normalize_board_agent_step(
+            for raw_step in scanner.feed(token):
+                new_steps, last_latex = await normalize_raw_steps(
                     raw_step,
                     emitted + 1,
                     existing_ids,
@@ -830,42 +973,33 @@ async def stream_board_agent(
                     prev_math_latex=last_latex,
                     occupied_spans=occupied_spans,
                 )
-                if step is not None:
+                for step in new_steps:
                     emitted += 1
                     yield f"event: step\ndata: {step.model_dump_json()}\n\n"
     except Exception:
-        # Fall back to single-shot chat if streaming drops before yielding steps
+        # The stream dropped. Nothing was shown yet, so fall back to one single-shot request.
         if emitted == 0:
             try:
-                full = await run_board_agent(req, pack_ctx=pack_ctx)
-                for step in full.steps:
-                    yield f"event: step\ndata: {step.model_dump_json()}\n\n"
-                done_payload = {
-                    "summary": full.summary,
-                    "total_steps": len(full.steps),
-                    "next_subtopic": full.next_subtopic,
-                    "cursor_y": full.cursor_y,
-                }
-                yield f"event: done\ndata: {json.dumps(done_payload)}\n\n"
-                return
+                async for event in _single_shot_events(req, pack_ctx):
+                    yield event
             except Exception as inner_exc:
                 yield f"event: error\ndata: {json.dumps({'detail': str(inner_exc)})}\n\n"
-                return
+            return
 
-    # Recover any remaining steps if stream finished without IncrementalStepScanner emitting
+    # The stream ended cleanly but the scanner emitted nothing: try to parse the whole buffer once.
     if emitted == 0 and scanner.buffer:
         try:
             parsed = extract_json_object(scanner.buffer)
-            for idx, raw_step in enumerate((parsed.get("steps") or [])[:MAX_STEPS], start=1):
-                step, last_latex = await normalize_board_agent_step(
+            for raw_step in (parsed.get("steps") or [])[:MAX_STEPS]:
+                new_steps, last_latex = await normalize_raw_steps(
                     raw_step,
-                    idx,
+                    emitted + 1,
                     existing_ids,
                     verify_math=req.verify_math,
                     prev_math_latex=last_latex,
                     occupied_spans=occupied_spans,
                 )
-                if step is not None:
+                for step in new_steps:
                     emitted += 1
                     yield f"event: step\ndata: {step.model_dump_json()}\n\n"
         except Exception:
@@ -873,20 +1007,11 @@ async def stream_board_agent(
 
     if emitted == 0:
         try:
-            full = await run_board_agent(req, pack_ctx=pack_ctx)
-            for step in full.steps:
-                yield f"event: step\ndata: {step.model_dump_json()}\n\n"
-            done_payload = {
-                "summary": full.summary,
-                "total_steps": len(full.steps),
-                "next_subtopic": full.next_subtopic,
-                "cursor_y": full.cursor_y,
-            }
-            yield f"event: done\ndata: {json.dumps(done_payload)}\n\n"
-            return
+            async for event in _single_shot_events(req, pack_ctx):
+                yield event
         except Exception:
             yield f"event: error\ndata: {json.dumps({'detail': 'The AI tutor is not reachable right now. Start the model server and try again.'})}\n\n"
-            return
+        return
 
     summary = f"Wrote {emitted} step(s) onto the board."
     next_subtopic = ""
@@ -903,7 +1028,7 @@ async def stream_board_agent(
 
     final_cursor = round(max((s[3] for s in occupied_spans), default=96.0) + 56.0, 1)
     await asyncio.sleep(0)
-    yield f"event: done\ndata: {json.dumps({'summary': summary, 'total_steps': emitted, 'next_subtopic': next_subtopic, 'cursor_y': final_cursor})}\n\n"
+    yield _done_event(summary, emitted, next_subtopic, final_cursor)
 
 
 class OneNoteLectureChapter(BaseModel):

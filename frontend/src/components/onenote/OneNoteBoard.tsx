@@ -56,6 +56,8 @@ export interface OneNoteBoardProps {
   paused?: boolean;
   defaultShowPages?: boolean;
   focusSectionY?: number | null;
+  /** Show the drawing ribbon (pen, shapes, eraser, zoom). Hidden gives the student a clean sheet. */
+  showTools?: boolean;
   children?: React.ReactNode;
 }
 
@@ -463,6 +465,7 @@ export function OneNoteBoard({
   paused = false,
   defaultShowPages = false,
   focusSectionY = null,
+  showTools = true,
   children,
 }: OneNoteBoardProps) {
   const [ink, dispatch] = useReducer(inkReducer, initialInk);
@@ -999,21 +1002,23 @@ export function OneNoteBoard({
         boxShadow: "0 18px 40px -18px rgba(0,0,0,0.6)",
       }}
     >
-      <OneNoteRibbon
-        ink={ink}
-        dispatch={dispatch}
-        page={selected}
-        zoom={zoom}
-        onZoom={(z) => {
-          userZoomedRef.current = true;
-          setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)));
-        }}
-        showPages={showPages}
-        onTogglePages={() => setShowPages((v) => !v)}
-        canUndo={ink.past.length > 0}
-        canRedo={ink.future.length > 0}
-        pageInkCount={pageInkCount}
-      />
+      {showTools ? (
+        <OneNoteRibbon
+          ink={ink}
+          dispatch={dispatch}
+          page={selected}
+          zoom={zoom}
+          onZoom={(z) => {
+            userZoomedRef.current = true;
+            setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)));
+          }}
+          showPages={showPages}
+          onTogglePages={() => setShowPages((v) => !v)}
+          canUndo={ink.past.length > 0}
+          canRedo={ink.future.length > 0}
+          pageInkCount={pageInkCount}
+        />
+      ) : null}
 
       <div style={{ display: "flex", minHeight: "560px", height: "calc(100vh - 118px)" }}>
         {showPages ? (

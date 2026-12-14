@@ -2058,3 +2058,26 @@ svg {
     overflow: visible !important;
   }
 }
+
+/* Collapsible sidebar group ("More") */
+.app-sidebar-title-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.app-sidebar-title-button:hover {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.04);
+}
+.app-sidebar-title-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

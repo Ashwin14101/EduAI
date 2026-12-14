@@ -2,7 +2,7 @@
 
 A timed script for the final live demo. Every step is tagged with how it was checked:
 
-- **[V]** Verified in a headless-browser run on the production build (`verify_redesign.cjs`, 29/29 checks, 0 console errors).
+- **[V]** Verified in a headless-browser run on the production build (`verify_redesign.cjs`, 32/32 checks, 0 console errors).
 - **[U]** Implemented but **not** re-verified end to end. Run it once in rehearsal before the demo.
 - **[M]** Depends on the live LLM (OmniRoute). Board content and explanations are model output and were **not** verified with a live model in this environment.
 
@@ -50,13 +50,13 @@ Set the browser window to about 1440 px wide, zoom 100%, and close other tabs. O
 |---|---|---|---|
 | 0:00–0:30 | Home `/` | Point at the four showcase prompts: a solved equation with a graph, scaled dot-product attention, the gradient-descent update, Raft leader election. | [V] prompts and layout render |
 | 0:30–1:00 | Home `/` | Click **Live lecture demo** (leave the box empty so it uses *"Gradient descent: from intuition to the update rule"*). The URL becomes `/learn?q=…&mode=lecture`. Say: *"One click starts a lecture, not a chat."* | [V] CTA routes to the lecture URL. [U] auto-start of the lecture |
-| 1:00–1:30 | `/learn` | Show the studio chrome: one toolbar row, no site footer, the top bar reads "Studio · handwritten board". Say: *"The board is the product: one surface for the lesson."* | [V] one-row toolbar at 1440 px (61 px tall), footer hidden |
-| 1:30–2:15 | `/learn` board | The board shows **"Preparing board notes for …"** immediately, then the step pill updates and handwriting appears on the ruled paper with smooth auto-follow. Say: *"No blank wait: it prepares, then writes."* | [V] "Preparing" pill appears on Explain. [M] handwriting content |
+| 1:00–1:30 | `/learn` | Show the clean screen: one toolbar row, the board starting right at the top, the tutor on the right. The sidebar shows only **Learn board** and **Notes & cards**; everything else is folded under **More**. Say: *"The board is the product: one surface for the lesson."* The pen tools are hidden until you click **Draw**. | [V] one-row toolbar, footer hidden, sidebar groups, Draw toggle |
+| 1:30–2:15 | `/learn` board | The board shows **"Preparing board notes for …"** immediately, then writes one idea at a time: an underlined heading, a plain-words point, the working indented, the answer boxed, and a framed plot or flow diagram, all top to bottom with nothing overlapping. The tutor explains each item in its own words as it is written. Say: *"It writes and explains like a teacher, one idea at a time."* | [V] layout, no overlaps and streaming, checked with a stand-in model. [M] what a real model chooses to teach |
 | 2:15–2:45 | Board math | When a formula is written, point at the **✓** badge: a SymPy-verified result. Say: *"Every checked formula is verified by a symbolic engine, not just the model."* A **✗** means a mismatch. | [V] bridge writes a verified formula. [M] badges appear only if the model emits a checked formula |
 | 2:45–3:30 | Right rail | Interrupt with a doubt: click the demo chip **Why did you do the last step?** (or type into *Ask Ashwin*). The request goes to the live agent stream. Say: *"Ask mid-lecture; it answers in place."* | [V] chip sends a live request to `/api/v1/explain/agent/stream`. [U] the lecture visibly pauses and resumes |
-| 3:30–3:50 | Right rail | Click a section in **Outline**; the board scrolls to that part. | [U] not in the 29 browser checks; rehearse once |
-| 3:50–4:20 | Right rail → `/materials` | Open **Ground the answer in** to show grouped sources ("Your uploaded notes" / "Featured curated packs"). Open `/materials`: uploads have a per-item × and a **Clear my uploads (keep featured)** button; featured packs cannot be deleted. Say: *"Your own notes ground the answer."* | [V] library groups, per-upload delete (200), clear-uploads label. [U] page-cited answers from a PDF (needs pgvector) |
-| 4:20–4:45 | `/learn` rail | Set **Explain at** to *Simple* → *Detailed* and **speed** to 1.5×. Say: *"Same lesson, three depths, and you control the pace."* | [U] setting changes applied to the next explanation |
+| 3:30–3:50 | Right rail | Click a section in **Outline**; the board scrolls to that part. | [U] not in the browser checks; rehearse once |
+| 3:50–4:20 | Right rail → `/materials` | In the rail, **Your notes** shows the upload button and the notes picker. Open `/materials`: upload a PDF or text file (no subject to pick), then click **Teach this on the board**. Uploads have a per-item × and **Clear my uploads (keep featured)**; featured packs cannot be deleted. Say: *"Your own notes ground the answer."* | [V] library groups, per-upload delete (200), the excerpt reaches the model with page markers. [U] page-cited answers from a PDF (needs pgvector) |
+| 4:20–4:45 | `/learn` | Set **Explain at** to *Simple* → *Detailed* in the toolbar, and **Writing speed** to 1.5× in the rail. Say: *"Same lesson, three depths, and you control the pace."* | [U] setting changes applied to the next explanation |
 | 4:45–5:00 | `/learn` | Click **Save as PDF**. The print dialog shows only the board sheet; the rail is hidden. Say: *"Students leave with the notes."* | [V] print mode hides the rail and shows the sheet |
 
 **Close (10 s):** *"EduAI teaches on a board, checks its own maths, and grounds answers in your notes."*
@@ -85,7 +85,9 @@ Set the browser window to about 1440 px wide, zoom 100%, and close other tabs. O
 - **Persona switching on `/learn`** and **PNG export** are not implemented. "Save as PDF" uses the browser print dialog.
 - **Delete endpoints** are unauthenticated, as the existing clear endpoint was. `DELETE /api/v1/knowledge/materials/{id}` and `DELETE /api/v1/knowledge/materials/uploads` only touch uploads. `DELETE /api/v1/knowledge/materials/clear` is a dev reset that removes **every** pack, curated ones included; the UI never calls it. Do not run the demo on a public network with real student data.
 - **Home 3D background** (from `main`) is a full-screen canvas. It skips rendering on `/learn` and while the tab is hidden. This was not measured in a browser, so check the frame rate on the demo machine.
-- **Ribbon** wraps to two rows at narrower board widths (around 874 px of board width). At 1440 px the toolbar is one row.
+- **Board teaching quality with a real model is not verified.** The board now asks the model for what to teach (a heading, points, formulas, a plot or flow, one spoken explanation per item) and places everything itself. Layout, streaming, verification ticks and the retry were tested with a stand-in model that returns fixed lessons, so they prove the plumbing and the layout, not how well a real model teaches. Rehearse 2 or 3 prompts with the live model before the demo. A model that still returns the old coordinate format keeps working.
+- **Goals, reflection, exam planner, roadmaps and mock interviews** work (a study day, goal, reflection and plan were created in the browser) but are folded under **More** because they are not connected to the board. They are not part of the demo script.
+- **Drawing ribbon** (opened with **Draw**) wraps to two rows at narrower board widths. At 1440 px the main toolbar is one row.
 
 ---
 
@@ -95,9 +97,9 @@ Set the browser window to about 1440 px wide, zoom 100%, and close other tabs. O
 |---|---|
 | `backend/.venv/bin/ruff check backend` | All checks passed |
 | `backend/.venv/bin/mypy backend/app` | Success: no issues found in 82 source files |
-| `backend/.venv/bin/pytest backend/tests tests -q` | 224 passed, 0 failed, 0 errors (JUnit report, merged tree) |
+| `backend/.venv/bin/pytest backend/tests tests -q` | 242 passed, 0 failed, 0 errors (JUnit report) |
 | `npm --prefix frontend run typecheck` | Exit 0 |
 | `npm --prefix frontend run build` | Compiled successfully; `/learn` 41.5 kB (147 kB first load); home 273 kB first load (3D background) |
-| Browser checks (`verify_redesign.cjs`) | 29/29 passed; 0 console errors; phone 390 px has no horizontal scroll |
+| Browser checks (`verify_redesign.cjs`) | 32/32 passed; 0 console errors; phone 390 px has no horizontal scroll (run before the last small change to the Ask a doubt page, which was type-checked but not re-run in the browser) |
 
 The 224-test count is the full merged suite: `main`'s tests (including its `tests/test_flags.py` for the `FeatureFlag` API) plus the 5 material-management tests and the 15 environment-variable flag tests in `tests/test_flag_env.py`, both added on this branch. The browser checks were re-run on the merged build; the URL auto-launch (`?q=`, `?mode=lecture`, `?lecture=1`) was checked separately.

@@ -712,12 +712,12 @@ export function useBoardAgent(): BoardAgentState {
 
   const buildLecturePartPrompt = useCallback((topic: string, partNumber: number, subtopic: string): string => {
     if (partNumber === 1 && !subtopic) {
-      return `Begin a comprehensive, in-depth live handwritten OneNote lecture on "${topic}". Start with Part 1: core intuition, governing formulas, clear notes, and a first concrete worked example.`;
+      return `Begin a live class on "${topic}" the way a good teacher would. Part 1: the core intuition in everyday words, the key terms defined simply, and a first concrete worked example.`;
     }
     if (subtopic) {
-      return `Continue the live lecture on "${topic}" — Part ${partNumber}: ${subtopic}. Write right below on this same OneNote sheet with complete derivations, clear handwritten notes, and a worked example.`;
+      return `Continue the live class on "${topic}". Part ${partNumber}: ${subtopic}. Teach it below on this same sheet with a clear explanation, a worked example, and a short takeaway.`;
     }
-    return `Continue the live lecture on "${topic}" — Part ${partNumber}: advance naturally to the next deeper mathematical derivation, worked edge-case example, or practical synthesis right below on this same OneNote sheet.`;
+    return `Continue the live class on "${topic}". Part ${partNumber}: move on to the next deeper idea, a tricky case or common mistake, or a summary that ties everything together, below on this same sheet.`;
   }, []);
 
   const startPartPrefetch = useCallback(

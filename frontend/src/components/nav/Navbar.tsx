@@ -7,6 +7,7 @@ import {
   BookOpen,
   Briefcase,
   CalendarDays,
+  ChevronDown,
   FileText,
   House,
   Info,
@@ -34,27 +35,30 @@ interface NavItem {
 interface NavGroup {
   title: string;
   items: NavItem[];
-  /** The four flagship pillars get the accent heading and sit first. */
+  /** The core of the product gets the accent heading and sits first. */
   flagship?: boolean;
+  /** Quieter extras: folded away until opened (or until the student is on one of their pages). */
+  collapsible?: boolean;
 }
 
-// Flagship first: the four things a demo or a student uses most. Everything else sits below, quieter.
-// Learn (the board) replaces the old Explain page, which opened the same board.
+// The product is the board and the notes that feed it. Everything else lives under "More" so the sidebar
+// stays calm. Learn (the board) replaces the old Explain page, which opened the same board.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Flagship",
+    title: "Study",
     flagship: true,
     items: [
       { href: "/learn", label: "Learn board", hint: "Write lessons and solve problems on the board", icon: BookOpen },
       { href: "/materials", label: "Notes & cards", hint: "Upload your notes and ask questions about them", icon: FileText },
-      { href: "/roadmaps", label: "Roadmaps", hint: "Step-by-step paths through a subject", icon: Map },
-      { href: "/interviews", label: "Mock interviews", hint: "Practise interview questions out loud", icon: Briefcase },
     ],
   },
   {
-    title: "Tools",
+    title: "More",
+    collapsible: true,
     items: [
       { href: "/doubts", label: "Ask a doubt", hint: "Ask a doubt and get a clear answer", icon: MessageCircle },
+      { href: "/roadmaps", label: "Roadmaps", hint: "Step-by-step paths through a subject", icon: Map },
+      { href: "/interviews", label: "Mock interviews", hint: "Practise interview questions out loud", icon: Briefcase },
       { href: "/planner", label: "Exam planner", hint: "Your daily study plan before exams", icon: CalendarDays },
       { href: "/goals", label: "Goals & streak", hint: "Set goals and track your streak", icon: Target },
       { href: "/reflection", label: "Weekly reflection", hint: "Think about what you learned today", icon: NotebookPen },
@@ -80,6 +84,7 @@ export function Navbar() {
   const active = activeHref(pathname);
   const [online, setOnline] = useState<boolean>(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     fetchHealth()
@@ -122,10 +127,26 @@ export function Navbar() {
             <House size={17} aria-hidden={true} />
             <span>Home</span>
           </Link>
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group) => {
+            const open = !group.collapsible || moreOpen || group.items.some((i) => i.href === active);
+            return (
             <div key={group.title} className="app-sidebar-group">
-              <div className={`app-sidebar-title${group.flagship ? " app-sidebar-title-flagship" : ""}`}>{group.title}</div>
-              {group.items.map((item) => {
+              {group.collapsible ? (
+                <button
+                  type="button"
+                  className="app-sidebar-title app-sidebar-title-button"
+                  aria-expanded={open}
+                  aria-controls={`nav-group-${group.title}`}
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown size={14} aria-hidden={true} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s ease" }} />
+                </button>
+              ) : (
+                <div className={`app-sidebar-title${group.flagship ? " app-sidebar-title-flagship" : ""}`}>{group.title}</div>
+              )}
+              <div id={`nav-group-${group.title}`} hidden={!open}>
+              {open ? group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = active === item.href;
                 return (
@@ -140,9 +161,11 @@ export function Navbar() {
                     <span>{item.label}</span>
                   </Link>
                 );
-              })}
+              }) : null}
+              </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="app-sidebar-foot">

@@ -112,6 +112,8 @@ async def _load_pack_context(body: BoardAgentRequest) -> str:
         if any(w in query.lower() for w in ("explain", "summarize", "summary", "pdf", "document", "notes", "all")):
             query = f"{query} overview key concepts formulas equations examples"
         hits = await search_pack_chunks(body.active_pack_id, query, top_k=12)
+        # Relevance picks WHICH passages; reading order is how a teacher walks through them.
+        hits = sorted(hits, key=lambda c: int(c.get("page") or 0))
         return "\n".join(f"[Page {c['page']}] {c['heading']}: {c['snippet']}" for c in hits)
     except Exception:
         return ""

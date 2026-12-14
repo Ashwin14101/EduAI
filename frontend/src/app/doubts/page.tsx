@@ -29,7 +29,8 @@ export default function DoubtsPage() {
 
   useEffect(() => {
     listChatMaterials()
-      .then((data) => setMaterials(data.materials))
+      // A material with no indexed passages cannot answer anything, so it is not offered.
+      .then((data) => setMaterials(data.materials.filter((m) => m.total_chunks > 0)))
       .catch(() => {
         setIsError(true);
         setMessage("Could not load your materials. Check that the backend is running.");

@@ -15,24 +15,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import {
-  ChevronRight,
-  FastForward,
-  FileUp,
-  Maximize2,
-  Minimize2,
-  Pause,
-  PanelRight,
-  Play,
-  PenTool,
-  Printer,
-  Radio,
-  Send,
-  Sparkles,
-  Square,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { ChevronRight, FastForward, FileUp, Maximize2, Minimize2, Pause, PanelRight, Play, PenTool, Printer, Radio, Send, Sparkles, Square, Volume2, VolumeX, Pencil } from "lucide-react";
 import { OneNoteBoard } from "@/components/onenote/OneNoteBoard";
 import { OneNotePage } from "@/components/onenote/OneNotePageList";
 import { STUDIO } from "@/components/onenote/studioTheme";
@@ -190,6 +173,7 @@ export function OneNoteTutorWorkspace({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [showSidebar, setShowSidebar] = useState(true);
+  const [showTools, setShowTools] = useState(false); // drawing ribbon: hidden until the student wants it
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -244,7 +228,8 @@ export function OneNoteTutorWorkspace({
   }, [activePackId, packs]);
 
   const uploadedPacks = useMemo(() => packs.filter(isUploadedPack), [packs]);
-  const featuredPacks = useMemo(() => packs.filter((p) => !isUploadedPack(p)), [packs]);
+  // A curated pack with no indexed sections has nothing to teach from, so it is not offered.
+  const featuredPacks = useMemo(() => packs.filter((p) => !isUploadedPack(p) && p.total_chunks > 0), [packs]);
 
   const isBusy = agent.isStreaming || agent.isWriting || agent.lectureActive;
   const canLaunch = prompt.trim().length >= 2 || Boolean(activePackId);
@@ -413,20 +398,10 @@ export function OneNoteTutorWorkspace({
         <button type="button" onClick={handleStartLecture} disabled={!canLaunch || uploading} title="A hands-free lecture that writes continuously on the board" style={secondaryButton(!canLaunch || uploading)}>
           <Sparkles size={15} /> Lecture
         </button>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          title="Upload your notes or a PDF, and the tutor will explain it on the board"
-          style={secondaryButton(uploading)}
-        >
-          <FileUp size={15} /> {uploading ? "Reading…" : "Upload notes"}
-        </button>
 
         <span aria-hidden="true" style={{ width: "1px", alignSelf: "stretch", background: STUDIO.chromeBorder, margin: "0 4px" }} />
 
         <Segmented label="Explain at" value={level} options={LEVEL_OPTIONS} onChange={setLevel} />
-        <Segmented label="Writing speed" value={agent.playbackSpeed} options={SPEED_OPTIONS} onChange={agent.setPlaybackSpeed} />
         <button
           type="button"
           aria-pressed={agent.voiceEnabled}
@@ -447,7 +422,16 @@ export function OneNoteTutorWorkspace({
         >
           <PanelRight size={16} />
         </button>
-
+        <button
+          type="button"
+          aria-pressed={showTools}
+          aria-label="Show the drawing tools"
+          title="Pen, highlighter, shapes and eraser for writing on the board yourself"
+          onClick={() => setShowTools((v) => !v)}
+          style={{ ...secondaryButton(false), padding: "8px 11px", color: showTools ? STUDIO.accentBright : STUDIO.textMuted }}
+        >
+          <Pencil size={16} /> Draw
+        </button>
       </form>
 
       {uploadError ? (
@@ -487,6 +471,7 @@ export function OneNoteTutorWorkspace({
             writeSpeed={agent.fastForwardActive ? 20 : agent.playbackSpeed}
             defaultShowPages={false}
             focusSectionY={agent.sectionFocusY}
+            showTools={showTools}
           />
 
           {/* Cold start: the sheet is never blank while the first step is on its way. */}
@@ -614,12 +599,12 @@ export function OneNoteTutorWorkspace({
               </div>
             ) : null}
 
-            {/* Ground the answer in one of the student's notes (uploads first, then featured packs). */}
-            {packs.length > 0 ? (
-              <div className="no-print" style={{ padding: "9px", borderBottom: `1px solid ${STUDIO.chromeBorder}` }}>
-                <label htmlFor="learn-notes-select" style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: STUDIO.textMuted, marginBottom: "5px" }}>
-                  Ground the answer in
-                </label>
+            {/* Notes: upload your own, and pick what the tutor should teach from. */}
+            <div className="no-print" style={{ padding: "9px", borderBottom: `1px solid ${STUDIO.chromeBorder}`, display: "grid", gap: "7px" }}>
+              <label htmlFor="learn-notes-select" style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: STUDIO.textMuted }}>
+                Your notes
+              </label>
+              {packs.length > 0 ? (
                 <select
                   id="learn-notes-select"
                   value={activePackId}
@@ -646,8 +631,22 @@ export function OneNoteTutorWorkspace({
                     </optgroup>
                   ) : null}
                 </select>
-              </div>
-            ) : null}
+              ) : null}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                title="Upload a PDF or notes and the tutor will teach from them"
+                style={{ ...secondaryButton(uploading), justifyContent: "center", width: "100%" }}
+              >
+                <FileUp size={15} /> {uploading ? "Reading your notes…" : "Upload notes (PDF, text)"}
+              </button>
+            </div>
+
+            <div className="no-print" style={{ padding: "9px", borderBottom: `1px solid ${STUDIO.chromeBorder}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+              <span style={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: STUDIO.textMuted }}>Writing speed</span>
+              <Segmented label="Writing speed" value={agent.playbackSpeed} options={SPEED_OPTIONS} onChange={agent.setPlaybackSpeed} />
+            </div>
 
             {/* Demo chips: one click asks at the current writing position */}
             <div className="no-print" style={{ padding: "9px", display: "flex", flexWrap: "wrap", gap: "6px", borderBottom: `1px solid ${STUDIO.chromeBorder}` }} aria-label="Quick questions">

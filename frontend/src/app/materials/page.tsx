@@ -28,16 +28,9 @@ import {
 } from "@/lib/api";
 import { StudyMaterialsFSRS } from "@/components/labs/StudyMaterialsFSRS";
 
-const SUBJECT_OPTIONS = [
-  { id: "math", label: "Mathematics" },
-  { id: "cs", label: "Coding & CS" },
-  { id: "science", label: "Physics & Science" },
-];
-
 export default function MaterialsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [subject, setSubject] = useState<string>("math");
   const [title, setTitle] = useState<string>("");
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string>("");
@@ -70,7 +63,7 @@ export default function MaterialsPage() {
     setIsUploading(true);
     setUploadError("");
     try {
-      const result = await ingestMaterialFile(selectedFile, subject, title);
+      const result = await ingestMaterialFile(selectedFile, "general", title);
       setCompiledResult(result);
       setActivePackId(result.pack_id);
       setSelectedFile(null);
@@ -185,30 +178,8 @@ export default function MaterialsPage() {
             </div>
           </div>
 
-          {/* Friendly Pill Tabs for Subject + Title */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-              {SUBJECT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSubject(opt.id)}
-                  style={{
-                    padding: "7px 14px",
-                    borderRadius: "999px",
-                    border: subject === opt.id ? "1px solid var(--accent-bright)" : "1px solid var(--border)",
-                    background: subject === opt.id ? "var(--accent-soft)" : "rgba(255,255,255,0.03)",
-                    color: subject === opt.id ? "var(--accent-bright)" : "var(--fg-muted)",
-                    fontSize: "0.84rem",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
+          {/* Optional title */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -266,18 +237,18 @@ export default function MaterialsPage() {
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <Link
-                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the board with formulas and key notes`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  href={`/learn?q=${encodeURIComponent(compiledResult.title)}&pack=${encodeURIComponent(compiledResult.pack_id)}&mode=lecture`}
                   className="btn btn-primary"
                   style={{ borderRadius: "999px" }}
                 >
-                  Write on OneNote AI <ArrowRight size={14} />
+                  <Play size={14} /> Teach this on the board
                 </Link>
                 <Link
-                  href={`/learn?q=${encodeURIComponent(`Explain ${compiledResult.title} on the whiteboard step by step`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
-                  className="btn btn-teal"
+                  href={`/learn?q=${encodeURIComponent(`Explain the key ideas in ${compiledResult.title}`)}&pack=${encodeURIComponent(compiledResult.pack_id)}`}
+                  className="btn"
                   style={{ borderRadius: "999px" }}
                 >
-                  Start Full Lecture <ArrowRight size={14} />
+                  Quick explanation <ArrowRight size={14} />
                 </Link>
               </div>
             </div>
@@ -296,7 +267,7 @@ export default function MaterialsPage() {
               border: activeTab === "notes" ? undefined : "1px solid var(--border)",
             }}
           >
-            <BookOpen size={16} /> Uploaded Notes & Search ({packs.length})
+            <BookOpen size={16} /> My notes ({packs.length})
           </button>
           <button
             onClick={() => setActiveTab("flashcards")}
@@ -308,7 +279,7 @@ export default function MaterialsPage() {
               border: activeTab === "flashcards" ? undefined : "1px solid var(--border)",
             }}
           >
-            <Sparkles size={16} /> Smart Flashcards & FSRS
+            <Sparkles size={16} /> Flashcards
           </button>
         </div>
 
@@ -339,21 +310,14 @@ export default function MaterialsPage() {
                       className="btn btn-primary"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
-                      <Play size={13} /> Full Lesson
+                      <Play size={13} /> Teach this on the board
                     </Link>
                     <Link
-                      href={`/learn?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} step by step on the board`)}&pack=${encodeURIComponent(activePackId)}`}
+                      href={`/learn?q=${encodeURIComponent(`Explain the key ideas in ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"}`)}&pack=${encodeURIComponent(activePackId)}`}
                       className="btn"
-                      style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px", borderColor: "rgba(0, 212, 184, 0.35)" }}
-                    >
-                      Write on OneNote AI <ArrowRight size={13} />
-                    </Link>
-                    <Link
-                      href={`/learn?q=${encodeURIComponent(`Explain ${packs.find((p) => p.pack_id === activePackId)?.title || "Study Pack"} on the whiteboard step by step`)}&pack=${encodeURIComponent(activePackId)}`}
-                      className="btn btn-teal"
                       style={{ padding: "6px 14px", fontSize: "0.8rem", borderRadius: "999px" }}
                     >
-                      Write on Board <ArrowRight size={13} />
+                      Quick explanation <ArrowRight size={13} />
                     </Link>
                   </>
                 )}
@@ -369,7 +333,7 @@ export default function MaterialsPage() {
             <>
               {[
                 { key: "uploads", label: "Your uploads", items: packs.filter(isUploadedPack), removable: true },
-                { key: "featured", label: "Featured curated packs", items: packs.filter((p) => !isUploadedPack(p)), removable: false },
+                { key: "featured", label: "Featured curated packs", items: packs.filter((p) => !isUploadedPack(p) && p.total_chunks > 0), removable: false },
               ].map((group) =>
                 group.items.length === 0 ? null : (
                   <div key={group.key} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
