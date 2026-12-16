@@ -21,7 +21,7 @@ import { OneNotePage } from "@/components/onenote/OneNotePageList";
 import { STUDIO } from "@/components/onenote/studioTheme";
 import { useBoardAgent } from "@/components/onenote/useBoardAgent";
 import { PackSummary, ingestMaterialFile, isUploadedPack, listMaterials } from "@/lib/api";
-import { ExplainLevel } from "@/lib/explainApi";
+import { ExplainLevel, TeachingStyleInfo, listTeachingStyles } from "@/lib/explainApi";
 import { unlockTutorAudio } from "@/lib/speechPlayer";
 
 const TutorCharacter3D = dynamic(
@@ -32,6 +32,14 @@ const TutorCharacter3D = dynamic(
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /** Demo chips: one click asks a follow-up at the current writing position. */
+const STYLE_STORAGE_KEY = "eduai.teachingStyle";
+const DEFAULT_TEACHING_STYLE: TeachingStyleInfo = {
+  slug: "patient",
+  name: "Patient teacher",
+  tagline: "Slow and clear, everyday words, one small example",
+  voice: "en-US-AndrewNeural",
+};
+
 const DEMO_CHIPS = [
   "Give a real-world analogy",
   "Show a worked numeric example",
@@ -174,6 +182,9 @@ export function OneNoteTutorWorkspace({
   const [uploadError, setUploadError] = useState("");
   const [showSidebar, setShowSidebar] = useState(true);
   const [showTools, setShowTools] = useState(false); // drawing ribbon: hidden until the student wants it
+  const [styles, setStyles] = useState<TeachingStyleInfo[]>([DEFAULT_TEACHING_STYLE]);
+  const [styleSlug, setStyleSlug] = useState<string>(DEFAULT_TEACHING_STYLE.slug);
+  const currentStyle = styles.find((st) => st.slug === styleSlug) ?? styles[0] ?? DEFAULT_TEACHING_STYLE;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -221,6 +232,34 @@ export function OneNoteTutorWorkspace({
       active = false;
     };
   }, []);
+
+  // Teaching styles come from the backend; the choice is a per-browser convenience.
+  useEffect(() => {
+    listTeachingStyles()
+      .then((res) => {
+        if (Array.isArray(res.styles) && res.styles.length > 0) setStyles(res.styles);
+      })
+      .catch(() => {
+        // Offline: keep the default style.
+      });
+    try {
+      const saved = window.localStorage.getItem(STYLE_STORAGE_KEY);
+      if (saved) setStyleSlug(saved);
+    } catch {
+      // Storage can be blocked (private window); the default style still works.
+    }
+  }, []);
+
+  useEffect(() => {
+    agent.setTeachingStyle(currentStyle.slug, currentStyle.voice);
+    try {
+      window.localStorage.setItem(STYLE_STORAGE_KEY, currentStyle.slug);
+    } catch {
+      // Not critical.
+    }
+    // agent.setTeachingStyle only writes refs, so it is safe to leave out of the dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStyle.slug, currentStyle.voice]);
 
   const selectedPackTitle = useMemo(() => {
     if (!activePackId) return "";
@@ -521,7 +560,7 @@ export function OneNoteTutorWorkspace({
               <TutorCharacter3D mouthEnergyRef={agent.mouthEnergyRef} isSpeaking={agent.isSpeaking || agent.isWriting} isListening={agent.isStreaming} />
               <div style={{ position: "absolute", top: "8px", left: "8px", display: "inline-flex", alignItems: "center", gap: "5px", padding: "3px 9px", borderRadius: "999px", background: "rgba(15, 23, 42, 0.86)", border: `1px solid ${STUDIO.chromeBorder}`, color: STUDIO.text, fontSize: "0.72rem", fontWeight: 600 }}>
                 <span style={{ color: STUDIO.accentBright }}>Ashwin</span>
-                <span style={{ color: STUDIO.textMuted, fontWeight: 500 }}>· Teacher</span>
+                <span style={{ color: STUDIO.textMuted, fontWeight: 500 }}>· {currentStyle.name}</span>
               </div>
               {agent.lectureActive ? (
                 <div style={{ position: "absolute", top: "36px", left: "8px", display: "inline-flex", alignItems: "center", gap: "5px", padding: "3px 8px", borderRadius: "999px", background: "rgba(0, 212, 184, 0.16)", border: `1px solid rgba(0, 212, 184, 0.4)`, color: STUDIO.teal, fontSize: "0.7rem", fontWeight: 600 }}>
@@ -598,6 +637,26 @@ export function OneNoteTutorWorkspace({
                 </ol>
               </div>
             ) : null}
+
+            {/* Teaching style: the same teacher, taught five different ways. */}
+            <div className="no-print" style={{ padding: "9px", borderBottom: `1px solid ${STUDIO.chromeBorder}`, display: "grid", gap: "5px" }}>
+              <label htmlFor="learn-style-select" style={{ display: "block", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: STUDIO.textMuted }}>
+                Teaching style
+              </label>
+              <select
+                id="learn-style-select"
+                value={currentStyle.slug}
+                onChange={(e) => setStyleSlug(e.target.value)}
+                style={{ width: "100%", background: "#090b12", border: `1px solid ${STUDIO.chromeBorder}`, borderRadius: "8px", padding: "7px 9px", color: STUDIO.text, fontSize: "0.82rem" }}
+              >
+                {styles.map((st) => (
+                  <option key={st.slug} value={st.slug}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+              <span style={{ fontSize: "0.76rem", color: STUDIO.textMuted, lineHeight: 1.35 }}>{currentStyle.tagline}</span>
+            </div>
 
             {/* Notes: upload your own, and pick what the tutor should teach from. */}
             <div className="no-print" style={{ padding: "9px", borderBottom: `1px solid ${STUDIO.chromeBorder}`, display: "grid", gap: "7px" }}>

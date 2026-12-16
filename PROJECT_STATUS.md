@@ -189,3 +189,13 @@
 ---
 ## Recent Deliverables (2026-12-02)
 - **Crazy 3D Visualizer - 3D Floating Math Formulas (`MathFormula3D.tsx` & `Crazy3DChaos.tsx`)**: Added Three.js `TextGeometry` floating formulas rendered in a 3D spiral around the particle cloud. Features embedded Helvetica typeface font glyphs (60+ math symbols, Greek letters, operators), floating bobbing animation, slow rotation, and audio-reactive scaling and opacity pulsing synced with voice energy. Fully type-checked (`tsc --noEmit`) with clean memory disposal on unmount.
+---
+
+## Product round (2026-12-16)
+
+- Teaching styles: Patient teacher, Exam coach, Socratic guide, Storyteller, Professor (`backend/app/explainer/teaching_styles.py`, `GET /api/v1/explain/styles`, rail picker).
+- Pacing: human handwriting bounds per item; shorter speech for simple items.
+- Avatar: optional designed `.glb` via `NEXT_PUBLIC_AVATAR_URL` with voice-driven blendshapes (`frontend/src/components/avatar/glbAvatar.ts`).
+- Training tools: `backend/training/` (quality scorer, dataset builder, model evaluator, five seed lessons, ten eval cases); opt-in `EDUAI_LESSON_LOG`.
+- Docs: `docs/TRAINING_GUIDE.md` (Colab fine-tuning, serving, evaluation, voices, avatars), `docs/PRODUCT.md` (positioning, status, gaps).
+- Next micro-step: run `eval_board_model` against the production gateway model and record the baseline.

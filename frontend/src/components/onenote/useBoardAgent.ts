@@ -93,6 +93,8 @@ export interface BoardAgentState {
   setAutoWrite: (next: boolean) => void;
   setVoiceEnabled: (next: boolean) => void;
   setPlaybackSpeed: (next: number) => void;
+  /** Change how the teacher teaches (style slug) and which voice speaks. */
+  setTeachingStyle: (slug: string, voice: string) => void;
   togglePause: () => void;
   nextStep: () => void;
   showAllNow: () => void;
@@ -136,6 +138,26 @@ function estimateCallWriteMs(call: BoardToolCall): number {
     });
   }
   return 180;
+}
+
+/**
+ * Human handwriting bounds for one board item, in ms at 1x speed.
+ * A teacher's pen never dashes off a long line in half a second, and never crawls over three
+ * characters for ten seconds. The voice decides the pace inside these bounds.
+ */
+export function humanPenBoundsMs(call: BoardToolCall): { min: number; max: number } | null {
+  if (call.tool === "write_text" || call.tool === "write_note") {
+    const chars = String(call.args.text ?? "").replace(/\s+/g, "").length;
+    return { min: 420 + chars * 70, max: 900 + chars * 190 };
+  }
+  if (call.tool === "write_math") {
+    const visible = String(call.args.latex ?? "")
+      .replace(/\\(?:text|mathrm|mathbf|operatorname)\{([^}]*)\}/g, "$1")
+      .replace(/\\[a-zA-Z]+/g, "X")
+      .replace(/[{}^_\s]/g, "").length;
+    return { min: 600 + visible * 110, max: 1200 + visible * 260 };
+  }
+  return null; // shapes, arrows and paths keep their own timing
 }
 
 /** Split explicit multi-bullet (`\n`) notes cleanly while preserving intact single-sentence line wrapping. */
@@ -324,6 +346,8 @@ export function useBoardAgent(): BoardAgentState {
   const autoWriteRef = useRef<boolean>(true);
   const voiceEnabledRef = useRef<boolean>(true);
   const speedRef = useRef<number>(1);
+  const teachingStyleRef = useRef<string>("patient");
+  const voiceRef = useRef<string>("en-US-AndrewNeural");
   const nextStepResolveRef = useRef<(() => void) | null>(null);
   const resumeResolveRef = useRef<(() => void) | null>(null);
   const playbackDoneResolveRef = useRef<(() => void) | null>(null);
@@ -370,7 +394,7 @@ export function useBoardAgent(): BoardAgentState {
       let finished = false;
       const handle = startTutorSpeech(text, {
         speed: speedRef.current,
-        voice: "en-US-AndrewNeural",
+        voice: voiceRef.current,
         muted: !voiceEnabledRef.current,
         onEnergy: (e) => {
           mouthEnergyRef.current = e;
@@ -471,7 +495,7 @@ export function useBoardAgent(): BoardAgentState {
           if (voiceEnabledRef.current && !fastForwardRef.current) {
             for (const upcoming of queueRef.current.slice(0, 2)) {
               if (upcoming.step.narration) {
-                preloadTutorSpeech(upcoming.step.narration, speedRef.current, "en-US-AndrewNeural");
+                preloadTutorSpeech(upcoming.step.narration, speedRef.current, voiceRef.current);
               }
             }
           }
@@ -529,6 +553,11 @@ export function useBoardAgent(): BoardAgentState {
               drawMs = Math.max(550, Math.round((remainingAudio * weights[i]) / remainingWeight));
             } else {
               drawMs = Math.max(550, weights[i]);
+            }
+            // Keep the pen at a believable handwriting speed whatever the audio length is.
+            const pen = fastForwardRef.current || isDecor[i] ? null : humanPenBoundsMs(call);
+            if (pen) {
+              drawMs = Math.min(Math.round(pen.max / speed), Math.max(Math.round(pen.min / speed), drawMs));
             }
 
             const totalDurationMs = liveAudioDur;
@@ -667,6 +696,11 @@ export function useBoardAgent(): BoardAgentState {
     setPlaybackSpeedState(clamped);
   }, []);
 
+  const setTeachingStyle = useCallback((slug: string, voice: string) => {
+    teachingStyleRef.current = slug;
+    if (voice) voiceRef.current = voice;
+  }, []);
+
   const togglePause = useCallback(() => {
     const next = !pausedRef.current;
     pausedRef.current = next;
@@ -705,7 +739,7 @@ export function useBoardAgent(): BoardAgentState {
         voiceEnabledRef.current &&
         !fastForwardRef.current
       ) {
-        preloadTutorSpeech(beat.narration, speedRef.current, "en-US-AndrewNeural");
+        preloadTutorSpeech(beat.narration, speedRef.current, voiceRef.current);
       }
     }
   }, []);
@@ -758,6 +792,8 @@ export function useBoardAgent(): BoardAgentState {
           board_items: [],
           page_index: cfg.pageIndex,
           level: cfg.level,
+          teaching_style: teachingStyleRef.current,
+
           active_pack_id: cfg.activePackId || null,
           history: historyRef.current.slice(-6),
           verify_math: true,
@@ -910,6 +946,8 @@ export function useBoardAgent(): BoardAgentState {
                 board_items: partNum === 1 ? snap.items : snap.items.slice(-28),
                 page_index: cfg.pageIndex,
                 level: cfg.level,
+                teaching_style: teachingStyleRef.current,
+
                 active_pack_id: cfg.activePackId || null,
                 history: historyRef.current.slice(-6),
                 verify_math: true,
@@ -1082,6 +1120,8 @@ export function useBoardAgent(): BoardAgentState {
             board_items: snap.items,
             page_index: opts.pageIndex,
             level: opts.level,
+            teaching_style: teachingStyleRef.current,
+
             active_pack_id: opts.activePackId || null,
             history: historyRef.current.slice(-6),
             verify_math: true,
@@ -1199,6 +1239,7 @@ export function useBoardAgent(): BoardAgentState {
     setAutoWrite,
     setVoiceEnabled,
     setPlaybackSpeed,
+    setTeachingStyle,
     togglePause,
     nextStep,
     showAllNow,

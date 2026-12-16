@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -25,6 +27,7 @@ from backend.app.core.llm_client import (
 )
 from backend.app.explainer.board_layout import BLOCK_TYPES, LEFT, START_Y, place_block, strip_decoration
 from backend.app.explainer.explain import Level
+from backend.app.explainer.teaching_styles import get_style
 from backend.app.mathsolver.checker import check_equivalent, sample_graph
 
 BOARD_W = 1600
@@ -111,6 +114,7 @@ class BoardAgentRequest(BaseModel):
     cursor_y: float | None = None
     lecture_mode: bool = False
     part_number: int = Field(default=1, ge=1, le=50)
+    teaching_style: str = Field(default="patient", max_length=40)
 
 
 SYSTEM_PROMPT = """You are Ashwin, an experienced human teacher at a whiteboard with one student. You teach by speaking and writing together, one small idea at a time, exactly like a good teacher in a live class. You understand the subject deeply and you teach it simply.
@@ -127,7 +131,7 @@ A short or follow-up question gets a direct answer in 3 to 6 steps, not the full
 HOW YOU WRITE: you choose only WHAT goes on the board. The board decides where it goes. Never output coordinates, sizes or colours.
 Every step has two parts: "say" (what you say aloud while you write) and "write" (exactly ONE board block).
 
-"say": 1 to 3 natural sentences, about 20 to 55 words, in a warm teacher voice. Explain the idea in the block; do NOT just read the board text aloud word for word. Say maths in words ("x squared minus five x plus six equals zero"). Refer only to what is already written or is being written now. Never use emojis.
+"say": 1 or 2 natural sentences in a warm teacher voice. Keep it short for simple items (a heading or one working line: 8 to 20 words) and use up to 40 words only for a key idea or a "why". Explain the idea in the block; do NOT just read the board text aloud word for word. Say maths in words ("x squared minus five x plus six equals zero"). Refer only to what is already written or is being written now. Never use emojis.
 
 "write" blocks (pick one per step):
   {"type":"heading","text":"section title, at most 60 characters"}   a new section; it is underlined
@@ -742,8 +746,10 @@ def _summarize_board_state(board_items: list[dict[str, Any]], cursor_y: float | 
 
 def build_agent_user_prompt(req: BoardAgentRequest, pack_ctx: str = "") -> str:
     """Build the user prompt: level, what is already on the board, lecture mode, history and study material."""
+    style = get_style(req.teaching_style)
     parts = [
         f"Student level: {req.level}",
+        f"Teaching style: {style.name}. {style.prompt}",
         f"Board state:\n{_summarize_board_state(req.board_items, req.cursor_y)}",
     ]
     if req.lecture_mode:
@@ -863,6 +869,30 @@ def _initial_occupied_spans(
     return spans
 
 
+def log_lesson_for_training(req: BoardAgentRequest, reply: str) -> None:
+    """Append a finished lesson to the JSONL file named by EDUAI_LESSON_LOG (off when unset).
+
+    Only the request text, level, style and the model reply are stored: no student id, board ink,
+    uploaded notes or history. Logging must never break teaching, so every error is swallowed.
+    """
+    path = os.environ.get("EDUAI_LESSON_LOG", "").strip()
+    if not path or not reply.strip():
+        return
+    try:
+        record = {
+            "ts": datetime.now(UTC).isoformat(timespec="seconds"),
+            "prompt": req.prompt,
+            "level": req.level,
+            "teaching_style": req.teaching_style,
+            "lecture_mode": req.lecture_mode,
+            "reply": reply,
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 RETRY_NUDGE = (
     "\n\nYour previous reply could not be used. Return ONLY valid JSON with a non-empty \"steps\" list. "
     "Every step needs \"say\" (what you say aloud) and one \"write\" block."
@@ -919,6 +949,7 @@ async def run_board_agent(
         if not steps:
             continue
 
+        log_lesson_for_training(req, str(reply))
         final_cursor = max((s[3] for s in occupied_spans), default=96.0) + 56.0
         return BoardAgentResponse(
             summary=_clean_text(parsed.get("summary") or f"Completed {len(steps)} board steps.", 240),
@@ -1026,6 +1057,7 @@ async def stream_board_agent(
         if m_sub:
             next_subtopic = _clean_text(m_sub.group(1), 180)
 
+    log_lesson_for_training(req, scanner.buffer)
     final_cursor = round(max((s[3] for s in occupied_spans), default=96.0) + 56.0, 1)
     await asyncio.sleep(0)
     yield _done_event(summary, emitted, next_subtopic, final_cursor)

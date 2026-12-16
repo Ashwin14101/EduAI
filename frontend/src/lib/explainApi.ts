@@ -162,6 +162,8 @@ export interface BoardAgentRequestPayload {
   cursor_y?: number | null;
   lecture_mode?: boolean;
   part_number?: number;
+  /** Teaching style slug (patient, exam, socratic, story, rigorous). */
+  teaching_style?: string;
 }
 
 export interface BoardAgentDoneMeta {
@@ -333,4 +335,18 @@ export async function planOneNoteLecture(payload: {
   });
   if (!res.ok) throw new Error(await readErrorDetail(res));
   return (await res.json()) as OneNoteLecturePlanResponse;
+}
+
+export interface TeachingStyleInfo {
+  slug: string;
+  name: string;
+  tagline: string;
+  voice: string;
+}
+
+/** List the board teaching styles. */
+export async function listTeachingStyles(): Promise<{ default: string; styles: TeachingStyleInfo[] }> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/styles`);
+  if (!res.ok) throw new Error(`Could not load teaching styles (${res.status})`);
+  return res.json();
 }

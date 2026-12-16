@@ -285,3 +285,11 @@ Three.js TextGeometry renders mathematical formulas as 3D meshes using embedded 
 **Gotcha**: the app never runs `CREATE EXTENSION vector`, so a fresh Postgres needs it set up by hand before the first start (see `DEMO_RUNBOOK.md` pre-flight).  
 **Gotcha**: the materials UI only showed × on uploads, but `delete_pack` accepted any pack id. The API now refuses curated packs (404), and a test pins that behaviour.  
 **Verification**: ✅ `pytest backend/tests tests` 224 passed (JUnit, merged with `main`), ✅ `ruff check backend tests` clean, ✅ `mypy backend/app` clean on 82 files, ✅ `tsc --noEmit`, ✅ `next build`, ✅ 29/29 browser checks on the production build.
+
+---
+
+**Concept Mastered**: Natural teacher pacing, teaching styles as prompt-level personas, and a measurable fine-tuning loop.  
+**Core Mechanism**: Each board item's pen time is the audio share clamped to a human handwriting range (min 420 + 70 ms per character, max 900 + 190 ms per character for text; wider for maths). Speech is 8 to 20 words for simple items and up to 40 for key ideas. Styles live in the user prompt so the long system prompt stays cacheable.  
+**Gotcha**: the old 550 ms floor let a long line be drawn in half a second, and 20 to 55 spoken words per item made even headings take up to 20 seconds.  
+**Gotcha**: VRoid exports name mouth and blink shapes `Fcl_MTH_A` and `Fcl_EYE_Close`, not `A` and `Blink`.  
+**Verification**: new tests for styles, lesson log, quality scorer and dataset builder; the five seed lessons pass the scorer and SymPy; a hand-built test `.glb` loaded in the browser and the selected style reached the backend.

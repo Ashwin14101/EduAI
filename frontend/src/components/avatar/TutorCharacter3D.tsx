@@ -11,12 +11,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { GlbAvatar, loadGlbAvatar } from "./glbAvatar";
 import * as THREE from "three";
 
 export interface TutorCharacter3DProps {
   mouthEnergyRef: React.MutableRefObject<number>;
   isSpeaking: boolean;
   isListening: boolean;
+  /** Optional designed avatar (.glb). Defaults to NEXT_PUBLIC_AVATAR_URL; the built-in figure is used if unset or if loading fails. */
+  avatarUrl?: string;
   /** Kept for call-site compatibility; the character's look is fixed. */
   seed?: string;
   /** Optional persona-driven avatar config (from backend EducatorPersona.avatar_config) */
@@ -317,7 +320,7 @@ function buildCharacter(): CharacterRefs {
   };
 }
 
-export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: TutorCharacter3DProps) {
+export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening, avatarUrl = process.env.NEXT_PUBLIC_AVATAR_URL }: TutorCharacter3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const speakingRef = useRef(isSpeaking);
   const listeningRef = useRef(isListening);
@@ -370,6 +373,24 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
     const character = buildCharacter();
     scene.add(character.root);
 
+    // A designed avatar replaces the built-in figure once it has loaded; any failure keeps the built-in one.
+    let glb: GlbAvatar | null = null;
+    let disposed = false;
+    if (avatarUrl) {
+      loadGlbAvatar(avatarUrl)
+        .then((loaded) => {
+          if (disposed) return;
+          scene.remove(character.root);
+          scene.add(loaded.root);
+          camera.position.set(0, loaded.headY + 0.02, 2.35);
+          camera.lookAt(0, loaded.headY - 0.08, 0);
+          glb = loaded;
+        })
+        .catch(() => {
+          // Keep the built-in figure.
+        });
+    }
+
     const handleResize = () => {
       const w = container.clientWidth || width;
       const h = container.clientHeight || height;
@@ -409,6 +430,21 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
         : 0;
       const mouthTarget = Math.max(cadence, Math.min(1, mouthEnergyRef.current || 0));
       smoothedMouth += (mouthTarget - smoothedMouth) * Math.min(1, dt * 18);
+
+      if (glb) {
+        if (blinkLeft > 0) {
+          blinkLeft -= dt;
+        } else {
+          blinkTimer -= dt;
+          if (blinkTimer <= 0) {
+            blinkLeft = BLINK_DURATION_S;
+            blinkTimer = BLINK_INTERVAL_S[0] + Math.random() * (BLINK_INTERVAL_S[1] - BLINK_INTERVAL_S[0]);
+          }
+        }
+        glb.update({ dt, elapsed, mouth: smoothedMouth, speaking: smoothedSpeak, listening: listeningRef.current, blink: blinkLeft > 0 ? 1 : 0 });
+        if (onScreen) renderer.render(scene, camera);
+        return;
+      }
 
       // Breathing and a slow idle sway
       character.torso.scale.y = 0.95 * (1 + Math.sin(elapsed * 1.6) * 0.006);
@@ -454,6 +490,7 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
     animate();
 
     return () => {
+      disposed = true;
       visibilityObserver.disconnect();
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
@@ -470,7 +507,7 @@ export function TutorCharacter3D({ mouthEnergyRef, isSpeaking, isListening }: Tu
       });
     };
     // mouthEnergyRef is a ref, so it is intentionally not a dependency.
-  }, []);
+  }, [avatarUrl]);
 
   if (webglFailed) {
     return (

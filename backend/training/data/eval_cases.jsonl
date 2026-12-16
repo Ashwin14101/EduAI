@@ -1,0 +1,10 @@
+{"prompt": "Solve x^2 - 5x + 6 = 0", "level": "beginner", "teaching_style": "patient"}
+{"prompt": "Explain Newton's second law", "level": "beginner", "teaching_style": "story"}
+{"prompt": "Integrate 2x from 0 to 3", "level": "intermediate", "teaching_style": "exam"}
+{"prompt": "What is a derivative?", "level": "beginner", "teaching_style": "socratic"}
+{"prompt": "Explain Raft leader election", "level": "intermediate", "teaching_style": "story"}
+{"prompt": "Prove that the sum of two even numbers is even", "level": "intermediate", "teaching_style": "rigorous"}
+{"prompt": "Explain recursion with factorial", "level": "beginner", "teaching_style": "patient"}
+{"prompt": "Find the mean of 4, 8, 15, 16, 23, 42", "level": "beginner", "teaching_style": "exam"}
+{"prompt": "Explain the attention formula softmax(QK^T/sqrt(d))V", "level": "advanced", "teaching_style": "rigorous"}
+{"prompt": "Why is the sky blue?", "level": "beginner", "teaching_style": "socratic"}

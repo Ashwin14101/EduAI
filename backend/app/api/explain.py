@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -27,6 +27,7 @@ from backend.app.explainer.explain import (
     parse_explanation,
 )
 from backend.app.explainer.pdf_lesson import CHUNK_TIMEOUT_S, PdfLesson, PdfLessonError, PdfTextError, explain_pdf
+from backend.app.explainer.teaching_styles import DEFAULT_STYLE, list_styles
 from backend.app.knowledge.compiler import search_pack_chunks
 
 router = APIRouter()
@@ -117,6 +118,12 @@ async def _load_pack_context(body: BoardAgentRequest) -> str:
         return "\n".join(f"[Page {c['page']}] {c['heading']}: {c['snippet']}" for c in hits)
     except Exception:
         return ""
+
+
+@router.get("/styles")
+async def teaching_styles() -> dict[str, Any]:
+    """List the board teaching styles (name, tagline, voice) for the style picker."""
+    return {"default": DEFAULT_STYLE, "styles": list_styles()}
 
 
 @router.post("/agent", response_model=BoardAgentResponse)
