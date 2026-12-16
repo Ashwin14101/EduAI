@@ -27,6 +27,23 @@ from the student's own notes, and checks its own maths.**
 6. **Your own avatar and model.** Drop in a designed 3D avatar (`.glb`) and, when ready, a fine-tuned model of your own
    (see `docs/TRAINING_GUIDE.md`).
 
+## Competitors (researched 2026-12-16, from vendor pages and app listings; claims not independently verified)
+
+AI whiteboard tutors that talk while they write are now a crowded category.
+
+| Product | What it offers | Gap EduAI targets |
+|---|---|---|
+| [Dudely](https://dudely.co/) | Draws and narrates each step, checks understanding; free 3 questions/day, Pro $12.99/month ([pricing](https://dudely.co/pricing)); App Store rating 1.0 from 1 review at the time | No symbolic maths verification advertised; no teaching from your own notes |
+| [ChalkLearn](https://getchalklearn.com/) | Live whiteboard, interrupt any time, "go slower" | A competitor's comparison rates student drawing as not supported |
+| [Tutezy (Vacademy)](https://tutezy.ai/) | Lessons from an institute's PDFs and slides, cloned voice, avatar, per-minute credits | English and Hindi only; institute-focused |
+| [OpenMAIC](https://www.aiagentslist.io/agents/openmaic) | Free, MIT-licensed AI classroom from a Tsinghua group | No accounts or LMS integration; 10 API generations/day |
+| [DeepTutors](https://play.google.com/store/apps/details?id=com.rhuta.deeptutors) | Switchable Socratic, Feynman and Exam Coach styles | Chat-based, not a board |
+| Others: [Solvely](https://solvely.ai/ai-tutor), [AcadAI](https://acadai.app/features/ai-whiteboard-tutor/), [HeyPapin](https://www.heypapin.com/), [StudyPrime](https://studyprime.ai/blog/ai-whiteboard-tutors) | Whiteboard tutors that explain aloud | Same core idea |
+
+**Positioning:** "draws and talks" alone no longer stands out. EduAI should lead with what this research did not
+find advertised together: **maths checked by SymPy on the board and in the quiz**, **teaching from your own notes
+with page references**, **five teaching styles with their own voices**, and **your own fine-tuned teacher model**.
+
 ## Feature status (what is built and checked today)
 
 | Feature | Status | How it was checked |
@@ -36,6 +53,8 @@ from the student's own notes, and checks its own maths.**
 | Human handwriting speed, synced to the voice | Built | Code review and type checks; **not timed with real audio in this sandbox** |
 | Five teaching styles with their own voices | Built | Unit tests; browser run (style sent with each request, remembered per browser) |
 | SymPy-verified maths ticks | Built | Unit tests; browser run |
+| Check my understanding: 3 questions per lesson, maths answers graded by SymPy equivalence | Built | 12 unit tests; browser run ("2" accepted for x = 2, wrong answers caught with the reason) |
+| Re-teach chips: explain another way, go slower and simpler | Built | Browser checks |
 | Notes upload and grounded lessons | Built | Browser run; excerpt reaches the model with page markers |
 | Multi-part live lecture, outline, Save as PDF | Built | Browser checks |
 | Designed 3D avatar (`.glb`) with voice-driven mouth and blinks | Built | Browser run with a test model (load and framing); **lip movement not checked without audio** |

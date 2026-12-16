@@ -350,3 +350,41 @@ export async function listTeachingStyles(): Promise<{ default: string; styles: T
   if (!res.ok) throw new Error(`Could not load teaching styles (${res.status})`);
   return res.json();
 }
+
+export interface QuizQuestion {
+  kind: "math" | "choice";
+  question: string;
+  answer_latex: string;
+  choices: string[];
+  answer_index: number;
+  why: string;
+}
+
+export interface GradeResult {
+  correct: boolean;
+  expected: string;
+  why: string;
+  method: "sympy" | "choice" | "text";
+}
+
+/** Three questions on the lesson that is on the board. */
+export async function makeUnderstandingCheck(topic: string, boardText: string[], level: ExplainLevel): Promise<QuizQuestion[]> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ topic, board_text: boardText.slice(-60), level }),
+  });
+  if (!res.ok) throw new Error(res.status === 503 ? "The tutor is not reachable right now." : "Could not make questions for this lesson.");
+  return (await res.json()).questions as QuizQuestion[];
+}
+
+/** Grade one answer: maths by SymPy equivalence on the server, choices by index. */
+export async function gradeAnswer(question: QuizQuestion, answer: string, choiceIndex = -1): Promise<GradeResult> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/explain/check/grade`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, answer, choice_index: choiceIndex }),
+  });
+  if (!res.ok) throw new Error("Could not check that answer.");
+  return res.json();
+}

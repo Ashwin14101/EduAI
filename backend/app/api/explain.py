@@ -28,6 +28,7 @@ from backend.app.explainer.explain import (
 )
 from backend.app.explainer.pdf_lesson import CHUNK_TIMEOUT_S, PdfLesson, PdfLessonError, PdfTextError, explain_pdf
 from backend.app.explainer.teaching_styles import DEFAULT_STYLE, list_styles
+from backend.app.explainer.understanding import GradeRequest, GradeResponse, QuizRequest, QuizResponse, grade, make_quiz
 from backend.app.knowledge.compiler import search_pack_chunks
 
 router = APIRouter()
@@ -118,6 +119,23 @@ async def _load_pack_context(body: BoardAgentRequest) -> str:
         return "\n".join(f"[Page {c['page']}] {c['heading']}: {c['snippet']}" for c in hits)
     except Exception:
         return ""
+
+
+@router.post("/check", response_model=QuizResponse)
+async def check_understanding(body: QuizRequest) -> QuizResponse:
+    """Three questions on the lesson that is on the board."""
+    try:
+        return await make_quiz(body, ask_chat=post_omniroute_chat)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The AI tutor is not reachable right now.") from exc
+
+
+@router.post("/check/grade", response_model=GradeResponse)
+async def grade_answer(body: GradeRequest) -> GradeResponse:
+    """Grade one answer: maths by SymPy equivalence, choices by index."""
+    return await grade(body)
 
 
 @router.get("/styles")

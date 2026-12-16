@@ -23,6 +23,7 @@ import { useBoardAgent } from "@/components/onenote/useBoardAgent";
 import { PackSummary, ingestMaterialFile, isUploadedPack, listMaterials } from "@/lib/api";
 import { ExplainLevel, TeachingStyleInfo, listTeachingStyles } from "@/lib/explainApi";
 import { unlockTutorAudio } from "@/lib/speechPlayer";
+import { UnderstandingCheck } from "@/components/onenote/UnderstandingCheck";
 
 const TutorCharacter3D = dynamic(
   () => import("@/components/avatar/TutorCharacter3D").then((m) => m.TutorCharacter3D),
@@ -41,10 +42,10 @@ const DEFAULT_TEACHING_STYLE: TeachingStyleInfo = {
 };
 
 const DEMO_CHIPS = [
-  "Give a real-world analogy",
+  "Explain it another way",
+  "Go slower and simpler",
   "Show a worked numeric example",
   "Why did you do the last step?",
-  "Test me with 1 practice question",
 ];
 
 const LEVEL_OPTIONS: Array<{ value: ExplainLevel; label: string }> = [
@@ -706,6 +707,8 @@ export function OneNoteTutorWorkspace({
               <span style={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: STUDIO.textMuted }}>Writing speed</span>
               <Segmented label="Writing speed" value={agent.playbackSpeed} options={SPEED_OPTIONS} onChange={agent.setPlaybackSpeed} />
             </div>
+
+            <UnderstandingCheck topic={activeTopic || prompt} level={level} enabled={agent.stepsExecutedCount > 0 || activeTopic !== ""} />
 
             {/* Demo chips: one click asks at the current writing position */}
             <div className="no-print" style={{ padding: "9px", display: "flex", flexWrap: "wrap", gap: "6px", borderBottom: `1px solid ${STUDIO.chromeBorder}` }} aria-label="Quick questions">
