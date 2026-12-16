@@ -113,3 +113,14 @@ def test_cache_forget_and_clear_are_local_and_idempotent() -> None:
 
     cache.clear()
     assert cache._l0_memory == {}
+
+
+def test_clear_all_is_hidden_unless_dev_mode(isolated_registry: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    compiler._IN_MEMORY_PACKS["pack_featured_fixture"] = _curated_pack("pack_featured_fixture")
+    monkeypatch.setenv("EDUDEV_ENABLED", "0")
+    with TestClient(app) as client:
+        assert client.delete(f"{API}/materials/clear").status_code == 404
+    assert "pack_featured_fixture" in compiler._IN_MEMORY_PACKS
+    monkeypatch.setenv("EDUDEV_ENABLED", "1")
+    with TestClient(app) as client:
+        assert client.delete(f"{API}/materials/clear").status_code == 200

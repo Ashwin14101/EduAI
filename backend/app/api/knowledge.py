@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.app.concepts.dag_validator import validate_dag
+from backend.app.core.flags import is_dev
 from backend.app.core.llm_client import extract_json_object, post_omniroute_chat
 from backend.app.knowledge.compiler import (
     compile_uploaded_material,
@@ -427,7 +428,12 @@ async def search_ingested_material_hybrid(
 
 @router.delete("/materials/clear")
 async def clear_all_materials() -> dict[str, Any]:
-    """Developer reset: delete EVERY ConceptPack, including the curated ones. The app never calls this."""
+    """Developer reset: delete EVERY ConceptPack, including the curated ones. The app never calls this.
+
+    Only available with EDUDEV_ENABLED=1, so a public deployment cannot be wiped by one anonymous request.
+    """
+    if not is_dev():
+        raise HTTPException(status_code=404, detail="Not found")
     return await delete_all_packs()
 
 
